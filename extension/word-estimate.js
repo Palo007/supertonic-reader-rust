@@ -19,10 +19,9 @@
        the equal split spent real word-time on that padding.
 
    Characters plus a constant, over the un-padded part, scores a mean 0.19
-   words and a bias of -0.02. `overlay.py` is the same three constants and
-   the same arithmetic for the hotkey reading card, and
-   `tests/test_word_estimate_js.py` runs THIS block under node against cases
-   `overlay.py` generated - so the two cursors cannot drift apart. */
+   words and a bias of -0.02. `rust/src/words.rs` has the same rules for the
+   window and its reading card. `tests/test_word_estimate_js.py` runs THIS
+   block under node. */
 const WORD_HEAD_TRIM = 0.02;   // share of the clip before the first word
 const WORD_TAIL_TRIM = 0.05;   // share of the clip after the last one
 const WORD_PAUSE = 3.0;        // extra characters for a word ending in , ; : - . ! ?

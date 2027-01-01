@@ -29,8 +29,6 @@ exist. That false positive is why the first sweep of this bug reported
 from __future__ import annotations
 
 import json
-import shutil
-import subprocess
 from pathlib import Path
 
 import pytest
@@ -39,98 +37,7 @@ from fastapi.testclient import TestClient
 import app
 
 HERE = Path(__file__).resolve().parent.parent
-PAGE = (HERE / "static" / "index.html").read_text(encoding="utf-8")
 SEED = json.loads((HERE / "clipboard.default.json").read_text(encoding="utf-8"))
-
-requires_node = pytest.mark.skipif(shutil.which("node") is None,
-                                   reason="node is not installed")
-
-# A walk, not a fixed depth: a group holding a nested group must not lose its
-# keys, and that is exactly the shape a future "Advanced" fold would take.
-COLLECT = """
-const keys = [];
-(function walk(node) {
-  if (Array.isArray(node)) { node.forEach(walk); return; }
-  if (node && typeof node === "object") {
-    if (typeof node.k === "string") keys.push(node.k);
-    Object.keys(node).forEach((name) => { if (name !== "k") walk(node[name]); });
-  }
-})(SET_GROUPS);
-console.log(JSON.stringify(keys));
-"""
-
-
-def _block() -> str:
-    return PAGE[PAGE.index("/* ==settings-ui-start=="):
-                PAGE.index("/* ==settings-ui-end== */")]
-
-
-def _ui_keys(tmp_path: Path) -> list[str]:
-    harness = tmp_path / "settings_contract_harness.js"
-    harness.write_text(_block() + "\n" + COLLECT, encoding="utf-8")
-    out = subprocess.run([shutil.which("node"), str(harness)],
-                         capture_output=True, text=True, timeout=30)
-    assert out.returncode == 0, out.stderr
-    return json.loads(out.stdout)
-
-
-def _wire_keys(keys: list[str]) -> list[str]:
-    """The keys a UI row actually needs on the wire, one per row.
-
-    A row may address a MEMBER of a dict-valued setting rather than a setting
-    of its own: the four hotkey rows are `hotkeys.speak`, `hotkeys.pause`,
-    `hotkeys.stop` and `hotkeys.summarize`, and what travels is the `hotkeys`
-    object they are assembled into. So a dotted row is satisfied by its root
-    being carried, and demanding `hotkeys.speak` as a key of its own would be
-    demanding a shape the settings file does not have.
-
-    This distinction is here because deriving the key set found it. A sweep by
-    hand had already declared the settings contract complete and never noticed
-    that four rows address a nested path.
-    """
-    return [k.split(".", 1)[0] for k in keys]
-
-
-@requires_node
-def test_the_registry_really_yields_keys(tmp_path):
-    """The extractor is the load-bearing part, so it gets checked on its own.
-
-    If this fails, every guard below is passing on an empty set and proving
-    nothing. The floor is well under the real count, so an index that loses
-    half its rows cannot pass as a clean bill of health.
-    """
-    keys = _ui_keys(tmp_path)
-    assert len(keys) >= 30, f"extraction found only {len(keys)} keys - it is broken, not the code"
-    assert "overlay_skip_when_page_highlights" in keys
-    assert len(keys) == len(set(keys)), "a key is declared twice in the registry"
-
-
-@requires_node
-def test_every_ui_setting_reaches_the_hotkey_reader(tmp_path):
-    """THE guard. A key the page can move, the reader must be able to read.
-
-    Miss SHARED_KEYS and the value is written, stored, displayed and then
-    ignored for the life of the reader process - which is the bug this file
-    was written for.
-    """
-    missing = [k for k in _wire_keys(_ui_keys(tmp_path)) if k not in app.SHARED_KEYS]
-    assert not missing, (
-        "settings the page can change that the hotkey reader cannot see "
-        f"(add to SHARED_KEYS in app.py): {missing}")
-
-
-@requires_node
-def test_every_ui_setting_has_a_default(tmp_path):
-    """A wire key with no default is a live 500 on the whole settings endpoint.
-
-    `get_settings` and `set_settings` both do `{k: data[k] for k in SHARED_KEYS}`
-    and `read_settings` only fills from SETTINGS_DEFAULTS, so a key in one and
-    not the other raises KeyError - taking every setting with it, not just its
-    own. This is the half of the fix that is easy to leave out.
-    """
-    missing = [k for k in _wire_keys(_ui_keys(tmp_path)) if k not in app.SETTINGS_DEFAULTS]
-    assert not missing, f"no SETTINGS_DEFAULTS entry, so data[k] would KeyError: {missing}"
-
 
 def test_the_wire_and_the_request_model_agree():
     """A key the API will not accept is a checkbox that 422s on save.

@@ -584,22 +584,14 @@ mod tests {
     use super::{encode, matches};
     use crate::card::height;
     use crate::rows::{all, find};
-    /// The old page is the list of what must be here.
+    /// The server refuses a setting that is not in its list.
     #[test]
-    fn every_setting_of_the_old_page_is_here() {
-        let page = include_str!("../../../static/index.html");
-        let part = &page[page.find("const SET_GROUPS = [").unwrap()..page.find("const SET_ALL = ").unwrap()];
-        let old: Vec<(&str, &str)> = part.split("{ el: \"").skip(1).map(|s| {
-            let id = s.split('"').next().unwrap();
-            (id, s.split_once("k: \"").filter(|(before, _)| before.len() < 40).map_or("", |(_, k)| k.split('"').next().unwrap()))
-        }).collect();
-        assert_eq!(old.len(), 59);
-        for (id, key) in &old {
-            let mine = match *id { "__profile" => "profile", "__theme" => "theme", "_chain" => "chain", x => x };
-            let r = all().find(|r| r.id == mine).unwrap_or_else(|| panic!("{id} is not in the list"));
-            assert_eq!(r.key, *key, "{id}");
-        }
-        assert_eq!(old.iter().filter(|o| !o.1.is_empty()).count(), 46);
+    fn the_server_knows_every_setting() {
+        let app = include_str!("../../../app.py");
+        let line = app.lines().find(|l| l.starts_with("SHARED_KEYS = (")).unwrap();
+        let keys: Vec<&str> = all().map(|r| r.key).filter(|k| !k.is_empty()).collect();
+        assert!(keys.len() >= 46, "{}", keys.len());
+        for k in keys { assert!(line.contains(&format!("\"{}\"", k.split('.').next().unwrap())), "{k}") }
     }
     #[test]
     fn search_and_names() {

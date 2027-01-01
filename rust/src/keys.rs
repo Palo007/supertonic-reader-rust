@@ -252,7 +252,7 @@ mod tests {
         for bad in ["", "s", "ctrl", "ctrl+a+b", "ctrl+f25", "ctrl+č", "ctrl+foo"] { assert_eq!(parse(bad), None, "{bad}") }
         assert_eq!(pretty("ctrl + alt+pageup"), "Ctrl+Alt+Pageup");
     }
-    /// The answers of parse_hotkey in speak_clipboard.py. Only "ctrl+č" is new: Windows has no such key.
+    /// The answers of parse_hotkey in the old hotkey reader. Only "ctrl+č" is new: Windows has no such key.
     #[test]
     fn same_answers_as_python() {
         let table: &[(&str, Option<(u32, u32)>)] = &[

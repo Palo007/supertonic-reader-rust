@@ -29,12 +29,8 @@ Keyboard/jumpTo/transport/focus/aria/dual-player belong to todo-6 — untouched.
 from __future__ import annotations
 
 import re
-from pathlib import Path
 
 from fastapi.testclient import TestClient
-
-ROOT = Path(__file__).resolve().parent.parent
-HTML = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
 
 # Natively-typed markdown fixture: must round-trip byte-identical.
 NATIVE_FIXTURE = (
@@ -45,24 +41,6 @@ NATIVE_FIXTURE = (
     "- one\n"
     "- two\n"
 )
-
-
-def _speakall_body() -> str:
-    start = HTML.index("async function speakAll(skipHistory = false) {")
-    end = HTML.index('async function apiErr(res) {', start)
-    return HTML[start:end]
-
-
-def _summarize_body() -> str:
-    start = HTML.index("async function summarizeAndSpeak(cutOk) {")
-    end = HTML.index('/* ---------------- history (T6)', start)
-    return HTML[start:end]
-
-
-def _historycard_body() -> str:
-    start = HTML.index("function historyCard(it) {")
-    end = HTML.index("function renderHistory(items) {", start)
-    return HTML[start:end]
 
 
 def canon(md: str) -> str:
@@ -84,123 +62,11 @@ def canon(md: str) -> str:
 
 # ── (a) single accessor feeds BOTH histText and POST body ──────────────
 
-def test_single_accessor_feeds_histtext_and_post():
-    body = _speakall_body()
-    assert "const histText = getEditorMarkdown();" in body
-    # B1 fix: first window carries voice via segBody (same $("voice")
-    # selector the window re-POSTs use).
-    assert "JSON.stringify(segBody)" in body
-    assert "segBody.voice" in body
-
-
-def test_histtext_captured_before_segments_fetch():
-    body = _speakall_body()
-    assert (body.index("const histText = getEditorMarkdown();")
-            < body.index('fetch("/api/segments"'))
-
-
-def test_history_post_logs_same_value_before_segments():
-    body = _speakall_body()
-    # Moved into speakText() when History gained replay; same invariant.
-    assert ("if (logHistory && histText && histText.trim()) "
-            "postSpeakHistory(histText);") in body
-    assert (body.index("postSpeakHistory(histText)")
-            < body.index('fetch("/api/segments"'))
-
-
-def test_speakall_posts_history_exactly_once():
-    body = _speakall_body()
-    assert body.count("postSpeakHistory(") == 1
-    assert "postSummarizeHistory" not in body
-
-
-def test_history_post_fire_and_forget_with_hint():
-    assert 'fetch("/api/history", {' in HTML
-    assert "History unavailable: " in HTML
-
 
 # ── (b) summarize write-back + repaints ────────────────────────────────
 
-def test_summarize_reads_single_accessor():
-    body = _summarize_body()
-    assert "const original = getEditorMarkdown();" in body
-
-
-def test_summarize_history_then_writeback_then_respeak_order():
-    body = _summarize_body()
-    i_hist = body.index("postSummarizeHistory(original, data);")
-    i_write = body.index("setEditorMarkdown(data.summary);")
-    i_speak = body.index("await speakAll(true);")
-    assert i_hist < i_write < i_speak
-    # re-submit reads the editor (now holding the summary) via the SAME
-    # accessor, so the spoken text IS the summary: source-order pin.
-    speak = _speakall_body()
-    assert "const histText = getEditorMarkdown();" in speak
-
-
-def test_summarize_writeback_p_wrapped_esc_setcontent():
-    # Pinned editor-API call (recorded in evidence):
-    #   ed().setContent(html)
-    # with html = paras.map(para => "<p>" + esc(para) + "</p>").join("")
-    assert '"<p>" + esc(para) + "</p>"' in HTML
-    assert "ed().setContent(html);" in HTML
-    assert "setEditorMarkdown(data.summary);" in _summarize_body()
-
-
-def test_summarize_catch_restores_original():
-    body = _summarize_body()
-    assert "setEditorMarkdown(original);" in body
-    assert '"Failed: " + e.message' in body
-
-
-def test_malformed_summary_writes_no_history():
-    # Guard sits BEFORE postSummarizeHistory: a non-string summary throws,
-    # the catch restores `original`, and nothing reaches history.
-    body = _summarize_body()
-    i_guard = body.index('typeof data.summary !== "string"')
-    i_hist = body.index("postSummarizeHistory(original, data);")
-    assert i_guard < i_hist
-    assert "bad summary response" in body
-
-
-def test_overlimit_cut_offer_returns_before_any_history_write():
-    body = _summarize_body()
-    assert "if (original.length > 50000 && !cutOk) {" in body
-    assert "askCutInstead(original.length);" in body
-    assert "Summarize the first 50000 characters" in HTML
-    # The cut-offer return precedes every history write on this path.
-    assert (body.index("askCutInstead(original.length);")
-            < body.index("postSummarizeHistory(original, data);"))
-
 
 # ── (c) client renders full text (no client truncation) ────────────────
-
-def test_historycard_renders_full_original_text():
-    """The card never cuts a text itself.
-
-    It now renders the server's preview and, when the server says the entry
-    is longer, fetches the rest on first open. So the ban on client-side
-    cutting still holds - the card just hands the job to histDetails.
-    """
-    body = _historycard_body()
-    assert 'histDetails("Original", it, "text", it.text_len)' in body
-    for snippet in ("slice(", "substring(", "substr(", "..."):
-        assert snippet not in body, f"historyCard must not truncate ({snippet})"
-
-
-def test_historycard_offers_replay_without_logging():
-    """A replay must never write a new history entry."""
-    assert "async function histPlay(it, field, what) {" in HTML
-    start = HTML.index("async function histPlay(")
-    body = HTML[start:HTML.index("function histPlayButton(")]
-    assert "history: false" in body, "histPlay must pass history:false"
-    assert "postSpeakHistory" not in body
-
-
-def test_full_text_is_fetched_not_shipped():
-    """The list ships a preview; the full text comes from GET /api/history/id."""
-    assert 'fetch("/api/history/" + encodeURIComponent(id))' in HTML
-    assert "it.text_len" in HTML and "it.result_len" in HTML
 
 
 # ── (d) server pins (read-only; store/endpoints unchanged) ─────────────

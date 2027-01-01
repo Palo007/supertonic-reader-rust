@@ -1,4 +1,4 @@
-//! Copied web pages: HTML -> editor blocks. The rules follow `editorHTMLToMarkdown` in index.html.
+//! Copied web pages: HTML -> editor blocks. The rules follow `editorHTMLToMarkdown` in the old web page.
 use crate::md::{Look, is_web, para, text_node};
 use html5ever::{parse_document, tendril::TendrilSink};
 use markup5ever_rcdom::{Handle, NodeData, RcDom};

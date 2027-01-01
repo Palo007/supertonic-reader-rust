@@ -8,9 +8,6 @@ lane asks the server rather than working it out for itself.
 from __future__ import annotations
 
 import json
-import re
-import shutil
-import subprocess
 from pathlib import Path
 
 import pytest
@@ -137,143 +134,15 @@ def test_speak_request_defaults_to_no_ramp():
 # the lanes ask the server; they do not own a second copy of the curve
 # --------------------------------------------------------------------------
 
-PAGE = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
-HOTKEY = (ROOT / "speak_clipboard.py").read_text(encoding="utf-8")
-
-
-def test_page_never_ramps_at_synthesis():
-    """The page rides the ramp on playbackRate, which moves many times a
-    second. Asking the server for a slower clip could only change speed at a
-    sentence boundary, and the first step was a jump you could hear."""
-    assert "ramp_elapsed" not in PAGE
-
-
-def test_page_keys_timings_on_the_delivered_speed():
-    """The timings POST must send the speed that really spoke the segment, or
-    it misses the cached clip it wants word rows for."""
-    assert "P.speeds && P.speeds[k]" in PAGE
-
-
-def test_page_resets_the_clock_between_reads():
-    assert PAGE.count("rampHeard: 0, rampLast: 0") == 2     # initial state + resetPlayer
-
-
-def test_page_clock_is_not_request_animation_frame():
-    """rAF stops in a hidden window; the ramp must not freeze half way
-    through when the app loses focus."""
-    block = _page_ramp_block()
-    assert "requestAnimationFrame(" not in block   # the CALL; the comment above it may name it
-    assert "setInterval(rampTick" in PAGE
-
-
-def test_page_never_plays_faster_than_asked():
-    assert "Math.min(speed, target)" in _page_ramp_block()
-
-
-def test_hotkey_keeps_the_clock():
-    """Whichever way it rides the ramp, the hotkey lane counts the same
-    thing: seconds of THIS read already turned into audio, reset per read."""
-    assert "self.ramp_acc = 0.0" in HOTKEY
-    assert "self.ramp_acc += _wav_seconds(path)" in HOTKEY
-
-
-def test_hotkey_never_ramps_twice():
-    """MCI has no playbackRate, so this lane bakes the curve into the samples
-    (`stretch.py`). The server must then NOT ramp the same clip: the request
-    sends `ramp_elapsed` only when the bake is not happening.
-
-    A plain `ramp_elapsed=self.ramp_acc` here would slow the opening twice -
-    which is exactly what this file used to pin, before the bake existed.
-    See `tests/test_hotkey_ramp_bake.py`.
-    """
-    assert "ramp_elapsed=None if baking else self.ramp_acc" in HOTKEY
-    assert "baking = _wants_bake(self.ramp_acc, live)" in HOTKEY
-
-
-def test_hotkey_does_not_reimplement_the_curve():
-    assert not re.search(r"1\s*-\s*\(\s*1\s*-\s*t\s*\)", HOTKEY)
-
 
 # --------------------------------------------------------------------------
 # the page's JS copy of the curve, run for real by node against ramp.py
 # --------------------------------------------------------------------------
 
-def _page_ramp_block() -> str:
-    """The marked JS region that mirrors `ramp.speed_at`."""
-    start = PAGE.index("/* ==ramp-start== */")
-    end = PAGE.index("/* ==ramp-end== */")
-    return PAGE[start:end]
-
-
-def test_the_ramp_block_is_marked_for_extraction():
-    assert "function rampSpeedAt(" in _page_ramp_block()
-
-
-@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
-def test_js_curve_agrees_with_ramp_py(tmp_path):
-    """The page owns the ONLY other copy of this curve. Node runs that exact
-    function against a table Python generated; any drift fails here instead of
-    quietly giving the browser a different ramp from the hotkey.
-
-    1e-6 is the agreement level, not a fudge: `ramp.speed_at` rounds to six
-    decimals to keep float noise out of a cache key, and the page does not
-    round at all because nothing it feeds is a key."""
-    cases = []
-    for target in (1.3, 1.5, 2.0, 2.5, 3.0):
-        for threshold in (1.0, 1.3, 1.8):
-            for seconds in (1.0, 8.0, 30.0):
-                for step in (0.0, 0.05):
-                    for elapsed in (0.0, 0.4, 1.0, 2.5, 4.0, 7.9, 8.0, 40.0):
-                        cases.append({
-                            "target": target, "elapsed": elapsed,
-                            "threshold": threshold, "seconds": seconds,
-                            "step": step,
-                            "want": ramp.speed_at(target, elapsed, threshold,
-                                                  seconds, step),
-                        })
-
-    harness = tmp_path / "ramp_harness.js"
-    harness.write_text(
-        # The block also starts the live driver. Node has no <audio> and no
-        # page, so the timer is stubbed out - only the pure curve is under
-        # test here.
-        "globalThis.setInterval = function () { return 0; };\n"
-        + _page_ramp_block()
-        + "\nconst CASES = " + json.dumps(cases) + ";\n"
-        + """
-let bad = 0;
-for (const c of CASES) {
-  const got = rampSpeedAt(c.target, c.elapsed, c.threshold, c.seconds, c.step);
-  if (Math.abs(got - c.want) > 1e-6) {
-    bad++;
-    if (bad < 6) console.error(JSON.stringify(c), "js gave", got);
-  }
-}
-if (bad) { console.error(bad + " of " + CASES.length + " disagree"); process.exit(1); }
-console.log("ok " + CASES.length);
-""", encoding="utf-8")
-
-    proc = subprocess.run([shutil.which("node"), str(harness)],
-                          capture_output=True, text=True)
-    assert proc.returncode == 0, (
-        "the page's curve has drifted from ramp.py:\n" + proc.stderr)
-
 
 # --------------------------------------------------------------------------
 # the reading view flows; it is not a box marching down a list
 # --------------------------------------------------------------------------
-
-def test_sentences_are_inline_runs():
-    assert re.search(r"\.seg-bg \{[^}]*display: inline;", PAGE, re.S)
-
-
-def test_a_wrapped_sentence_keeps_its_whole_highlight():
-    assert "box-decoration-break: clone" in PAGE
-
-
-def test_sentences_sharing_a_line_are_separated():
-    assert "const SEG_SEP" in PAGE
-    assert PAGE.count("else html += SEG_SEP;") == 2   # continued quote + continued paragraph
 
 
 def test_jobs_never_ramps():

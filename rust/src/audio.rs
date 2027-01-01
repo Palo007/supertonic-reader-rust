@@ -184,7 +184,7 @@ fn run(rx: mpsc::Receiver<Cmd>, shared: Arc<Mutex<Status>>) {
     if let Some(d) = dev { unsafe { waveOutClose(d.h) }; }
 }
 
-/// All sentences in one WAV, with the pauses between them (`joinWav` in index.html).
+/// All sentences in one WAV, with the pauses between them (`joinWav` in the old web page).
 pub fn join_wavs(paths: &[(PathBuf, f64)], gap: f64) -> Result<Vec<u8>, String> {
     let (mut all, mut rate) = (Vec::<i16>::new(), 0);
     let mut pause = 0.;

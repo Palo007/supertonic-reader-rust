@@ -21,16 +21,11 @@ from __future__ import annotations
 
 import datetime
 import json
-from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
 import app as app_module
-
-ROOT = Path(__file__).resolve().parent.parent
-HTML = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
-
 
 @pytest.fixture
 def store(tmp_path, monkeypatch):
@@ -269,143 +264,8 @@ def test_totals_count_finished_reads(client):
 
 # ── (c) the page measures it ─────────────────────────────────────────
 
-def test_the_listening_clock_is_the_ramp_clock():
-    """One clock, not two. `P.rampHeard` already excludes a pause, a
-    sentence gap and a wait for synthesis - which is exactly the denominator
-    an honest words-per-minute needs."""
-    start = HTML.index("function playbackReport() {")
-    body = HTML[start:HTML.index("function reportPlayback(", start)]
-    assert "heard_seconds: Math.round(P.rampHeard * 10) / 10" in body
-    assert "words_heard: P.wordsHeard" in body
-
-
-def test_words_are_counted_only_when_a_sentence_finishes():
-    """A partial sentence is never counted, so the number under-reports and
-    never over-reports - and jumping backwards cannot make it fall, which a
-    "words up to P.idx" sum would."""
-    start = HTML.index("function onSegmentEnded(e) {")
-    body = HTML[start:HTML.index("AUD.forEach(el => el.addEventListener", start)]
-    assert "P.wordsHeard += segWordCount(P.idx)" in body
-
-
-def test_every_stopping_point_reports():
-    """There is no single moment a read is over: a reader can pause and never
-    come back, or close the window."""
-    for fn in ("function pausePlayback() {", "function stopPlayback() {"):
-        start = HTML.index(fn)
-        assert "reportPlayback()" in HTML[start:start + 400], fn
-    assert 'document.visibilityState === "hidden") reportPlayback()' in HTML
-    assert 'window.addEventListener("pagehide", () => reportPlayback())' in HTML
-    # And starting a NEW read must not throw the old one away.
-    start = HTML.index("function resetPlayer() {")
-    assert "reportPlayback()" in HTML[start:start + 400]
-
-
-def test_the_report_survives_a_closing_window():
-    start = HTML.index("function reportPlayback() {")
-    body = HTML[start:HTML.index("/* A read that is paused", start)]
-    assert "keepalive: true" in body
-    assert 'method: "PATCH"' in body
-
-
-def test_a_replay_attaches_its_listening_to_nothing():
-    """`HIST_PENDING` is consumed by the read that adopts it, so a History
-    replay - which posts no row - cannot attach its numbers to whichever row
-    happened to be written last."""
-    start = HTML.index("async function speakText(text, opts) {")
-    body = HTML[start:start + 2500]
-    assert "P.histId = HIST_PENDING;" in body
-    assert "HIST_PENDING = null;" in body
-    assert body.index("postSpeakHistory(histText)") < body.index("P.histId = HIST_PENDING")
-
-
-def test_every_history_poster_remembers_its_row():
-    """Speak posts its own row; Summarize posts the summarize row and only
-    then calls speakAll(true), whose inner speak is deliberately silent; a
-    replay posts a pointer row. All three go through the one poster, so all
-    three can be measured."""
-    assert HTML.count("histPostAndRemember(") == 4   # the definition + three callers
-    for fn in ("function postSpeakHistory(text) {",
-               "function postSummarizeHistory(original, data) {",
-               "function postReplayHistory(it, field) {"):
-        start = HTML.index(fn)
-        assert "histPostAndRemember(" in HTML[start:start + 500]
-
-
-def test_below_the_floor_the_page_sends_nothing():
-    """Same floor as the server, so a click is not a listening session on
-    either side."""
-    assert "const LISTEN_FLOOR_SECONDS = 10;" in HTML
-    start = HTML.index("function reportPlayback() {")
-    assert "P.rampHeard < LISTEN_FLOOR_SECONDS) return;" in HTML[start:start + 400]
-    assert app_module._LISTEN_FLOOR_SECONDS == 10.0
-
 
 # ── (d) the panel draws it ───────────────────────────────────────────
-
-def test_one_measure_per_chart_never_two_y_axes():
-    """Words-per-minute and a speed multiplier share no scale. Two y-axes on
-    one plot would invite a crossing point that means nothing."""
-    start = HTML.index("function renderListening(data) {")
-    body = HTML[start:HTML.index("async function loadListening()", start)]
-    assert body.count("listenChart(") == 2
-    assert 'unit: "wpm"' in body
-    assert 'unit: "\\u00d7"' in body or "unit: \"×\"" in body
-
-
-def test_chart_colours_are_defined_for_both_themes():
-    """Not a flip of the light pair: re-stepped for the dark surface. Both
-    pairs were run through the dataviz validator against this app's own
-    surfaces."""
-    assert HTML.count("--chart-a:") == 2
-    assert HTML.count("--chart-b:") == 2
-    assert "--chart-a: #3b5bfd" in HTML and "--chart-b: #16a34a" in HTML
-    assert "--chart-a: #6b83ff" in HTML and "--chart-b: #33a865" in HTML
-
-
-def _listening_js() -> str:
-    """The panel's JavaScript, and only that.
-
-    Anchored on `const SVG_NS` rather than the section comment, because the
-    stylesheet above carries a comment with the same heading.
-    """
-    start = HTML.index("const SVG_NS =")
-    return HTML[start:HTML.index('if ($("histSearch"))', start)]
-
-
-def test_the_panel_never_computes_words_per_minute():
-    """One definition, in Python, where a test reaches it. A second copy on
-    the page would drift and nobody would notice.
-
-    Formatting arithmetic is fine and unavoidable - seconds into "8m", a
-    finish rate into a percentage. What must not appear is the metric: the
-    page reads `wpm` off the response and never divides words by anything.
-    """
-    body = _listening_js()
-    assert "words_heard /" not in body
-    assert "/ (r.heard_seconds" not in body
-    assert "r[key]" in body        # wpm and speed are read straight through
-    assert "d.wpm" in body
-
-
-def test_the_panel_builds_its_dom_not_its_html():
-    """Dates, ids and counts are server data, and this panel is not an
-    innerHTML sink for any of them."""
-    body = _listening_js()
-    assert "innerHTML" not in body
-    assert "textContent" in body
-
-
-def test_a_flat_series_does_not_divide_by_zero():
-    start = HTML.index("function listenChart(title, points, opts) {")
-    body = HTML[start:start + 3000]
-    assert "if (y1 - y0 < 1e-9)" in body
-
-
-def test_the_panel_has_a_table_view():
-    """Identity and value are never available only as a picture."""
-    assert 'sum.textContent = "Show the numbers"' in HTML
-    assert '.ltable {' in HTML
 
 
 def test_the_refusal_reads_like_a_sentence(client, store):

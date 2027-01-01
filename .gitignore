@@ -15,9 +15,6 @@ out/
 tests/bench_caps.py
 server.log.old
 server-prev.log
-window/neutralino-win_x64.exe
-# Neutralino shell runtime noise (0-byte log, regenerated on each window start) — never commit
-window/neutralinojs.log
 
 # Runtime user state — the app rewrites these while you use it. Seeds live in
 # *.default.json and are copied in on first run (see seed_runtime_files).

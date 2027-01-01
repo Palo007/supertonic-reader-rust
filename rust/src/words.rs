@@ -1,4 +1,4 @@
-//! Which word is spoken now, and how sentences flow on the page. Rules from index.html.
+//! Which word is spoken now, and how sentences flow on the page. Rules from the old web page.
 use crate::md::{self, Kind, Look};
 use serde_json::Value;
 use std::{collections::HashMap, ops::Range};

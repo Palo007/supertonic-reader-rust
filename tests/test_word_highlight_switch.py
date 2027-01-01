@@ -1,53 +1,15 @@
 # -*- coding: utf-8 -*-
-"""The word-highlight master switch: `word_highlight`.
-
-The reader asked for a way to stop the read-word highlight in FAST mode —
-where the page estimates word times itself and accurate mode is not selected.
-The switch is deliberately an OUTER gate rather than a third timing mode:
-
-    word_highlight        off -> no word ever lights, in either mode
-    word_timing_accurate  chooses HOW the rows are made, once the above is on
-
-So every lane that could produce a row has to go quiet with it, and each one
-is pinned below:
-
-    page, fast mode      `pipeEstimateTimings` -> 0 rows spliced
-    page, accurate mode  `wantsServerTimings()` -> `timings: false` on both
-                         /api/segments POSTs and no /api/timings prefetch
-    page, already held   `timingMode` -> "seg" and an EMPTY clock map, so a
-                         flip mid-read stops the highlight on the segment
-                         that is playing, not the next one
-    server, segments     `_segment_timings` short-circuits to all-[]
-    server, align        POST /api/timings answers {"timings": []} (after its
-                         400s, so a bad request stays a bad request)
-    server, synthesis    `synthesize()` skips the Kokoro timed run
-
-Plus the waste this search turned up on the way: a JOB paid for word rows it
-could never show, because `_synth_for_job` let `timings` default to True.
-
-NEVER the real 317 MB model here: the tests that could reach a backend use
-the same instance-patch counter idiom as tests/test_timing_hotkey.py.
-"""
+"""The setting `word_highlight`: off means that the server makes no word rows."""
 
 from __future__ import annotations
 
 import json
-import shutil
-import subprocess
 import uuid
-from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
 import app as app_module
-
-HERE = Path(__file__).resolve().parent.parent
-PAGE = HERE / "static" / "index.html"
-
-requires_node = pytest.mark.skipif(shutil.which("node") is None,
-                                   reason="node is not installed")
-
 
 @pytest.fixture
 def isolated_settings(tmp_path, monkeypatch):
@@ -260,134 +222,4 @@ def test_a_job_never_pays_for_word_rows(monkeypatch):
 # the page
 # --------------------------------------------------------------------------
 
-def _extract(start: str, end: str) -> str:
-    page = PAGE.read_text(encoding="utf-8")
-    i = page.index(start)
-    return page[i:page.index(end, i)]
 
-
-_HARNESS = r"""
-let HIGHLIGHT = true, ACCURATE = false;
-global.$ = (id) => {
-  if (id === "wordHighlightEnabled") return { get checked() { return HIGHLIGHT; } };
-  if (id === "wordTimingAccurate") return { get checked() { return ACCURATE; } };
-  if (id === "err") return { textContent: "" };
-  return { value: "" };
-};
-const PIPE_N = 10;
-const P = { segs: [], displays: [], timings: [], pauses: [], run: 1,
-            pipeGen: 1, wmap: {}, pipeLog: [] };
-global.P = P;
-const AUD = [];
-const GlobalClock = { spliceSeq: 0, segBase: [], segDur: [], map: [] };
-function rebuildClock(reason) { rebuildGlobalClock(); }
-
-__BLOCK__
-
-const out = {};
-const seg = () => {
-  P.segs = ["Hello brave world"]; P.displays = ["Hello brave world"];
-  P.timings = []; P.pauses = [1];
-  AUD.length = 0;
-  AUD.push({ dataset: { seg: "0" }, duration: 3.0 });
-};
-
-// 1. highlight ON, fast mode: today's behaviour, words are estimated
-HIGHLIGHT = true; ACCURATE = false; seg();
-out.on_n = pipeEstimateTimings(0);
-out.on_mode = timingMode(0);
-rebuildGlobalClock();
-out.on_map = GlobalClock.map.length;
-
-// 2. highlight OFF, fast mode: no rows, no map, no word can light
-HIGHLIGHT = false; ACCURATE = false; seg();
-out.off_n = pipeEstimateTimings(0);
-out.off_rows = (P.timings[0] || []).length;
-out.off_mode = timingMode(0);
-rebuildGlobalClock();
-out.off_map = GlobalClock.map.length;
-
-// 3. a flip mid-read: rows are already held, and the map still empties, so
-//    the highlight stops on the PLAYING segment, not the next spliced one.
-HIGHLIGHT = true; ACCURATE = false; seg();
-pipeEstimateTimings(0);
-const held = (P.timings[0] || []).length;
-HIGHLIGHT = false;
-rebuildGlobalClock();
-out.flip_held_rows = held;
-out.flip_rows_kept = (P.timings[0] || []).length;   // rows kept, not destroyed
-out.flip_map = GlobalClock.map.length;
-out.flip_mode = timingMode(0);
-
-// 4. the server flag both /api/segments POSTs send
-out.flags = {};
-for (const h of [true, false]) for (const a of [true, false]) {
-  HIGHLIGHT = h; ACCURATE = a;
-  out.flags[String(h) + "_" + String(a)] = wantsServerTimings();
-}
-
-// 5. a page with no checkbox at all (an older shell) still highlights
-HIGHLIGHT = true;
-const realDollar = global.$;
-global.$ = (id) => (id === "wordHighlightEnabled") ? { value: "" } : realDollar(id);
-out.missing_box = isWordHighlightOn();
-global.$ = realDollar;
-
-console.log(JSON.stringify(out));
-"""
-
-
-@pytest.fixture(scope="module")
-def js_result(tmp_path_factory):
-    if shutil.which("node") is None:
-        pytest.skip("node is not installed")
-    block = "\n".join((
-        _extract("function snapshotGapSec() {", "function rebuildClock("),
-        _extract("function timingMode(i) {", "/* ROW INDEX IS NOT SPAN INDEX"),
-        _extract("function pipeSplice(winStart, arr) {", "function pipeSegError"),
-        _extract("const DISPLAY_WORD_RE", "function segWordMap"),
-    ))
-    src = _HARNESS.replace("__BLOCK__", block)
-    p = tmp_path_factory.mktemp("wh") / "probe.js"
-    p.write_text(src, encoding="utf-8")
-    r = subprocess.run(["node", str(p)], capture_output=True, text=True,
-                       encoding="utf-8")
-    assert r.returncode == 0, r.stderr
-    return json.loads(r.stdout.strip().splitlines()[-1])
-
-
-@requires_node
-def test_js_highlight_on_still_estimates(js_result):
-    """The pin that stops this file passing vacuously."""
-    assert js_result["on_n"] == 3
-    assert js_result["on_mode"] == "word"
-    assert js_result["on_map"] == 3
-
-
-@requires_node
-def test_js_highlight_off_estimates_nothing(js_result):
-    assert js_result["off_n"] == 0
-    assert js_result["off_rows"] == 0
-    assert js_result["off_mode"] == "seg"
-    assert js_result["off_map"] == 0
-
-
-@requires_node
-def test_js_flip_mid_read_stops_the_playing_segment(js_result):
-    """Rows already held are KEPT, but nothing can light while it is off."""
-    assert js_result["flip_held_rows"] == 3
-    assert js_result["flip_rows_kept"] == 3     # kept: flipping back is free
-    assert js_result["flip_map"] == 0
-    assert js_result["flip_mode"] == "seg"
-
-
-@requires_node
-def test_js_server_flag_is_the_and_of_both(js_result):
-    assert js_result["flags"] == {"true_true": True, "true_false": False,
-                                  "false_true": False, "false_false": False}
-
-
-@requires_node
-def test_js_a_missing_checkbox_means_on(js_result):
-    """No box (or a stub with no boolean `checked`) must never read as off."""
-    assert js_result["missing_box"] is True

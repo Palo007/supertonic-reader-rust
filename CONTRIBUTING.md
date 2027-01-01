@@ -23,9 +23,7 @@ python -m pytest -q --ignore=tests/test_pronunciation_api.py
 
 ## 3. JavaScript blocks are tested from Python
 
-Blocks between `==name-start==` and `==name-end==` comments in `static/index.html` are extracted and
-run under Node by the Python tests. If you change one side, change the other and
-run the suite. Node must be on your `PATH`.
+The Python tests run parts of `extension/` under Node. Node must be on your `PATH`.
 
 ## Dictionaries and word lists
 

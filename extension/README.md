@@ -107,7 +107,7 @@ Timing (`paint.js`):
   service worker and page does not move the word. Page and app share one PC,
   so they share one clock.
 - The app posts now-playing events from one ordered queue
-  (`speak_clipboard.post_now_playing`), so `pause` cannot overtake `segment`.
+  (`rust/src/chrome.rs`), so `pause` cannot overtake `segment`.
 - The word inside a sentence is still an ESTIMATE (characters per word over
   the clip length, `word-estimate.js`). The app sends one duration per
   sentence, not a time per word. Expect an error of a fraction of a word.

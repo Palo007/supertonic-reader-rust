@@ -4,5 +4,3 @@
 # are handed through untouched.
 data/sources/* -text
 
-# Vendored bundles are pinned by byte size in tests; never convert their line endings.
-static/vendor/* -text

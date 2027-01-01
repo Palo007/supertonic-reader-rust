@@ -68,8 +68,16 @@ Name: "startup"; Description: "Start {#AppName} when I sign in to Windows"; Grou
 ; one ceiling, not a broken one, and the Start-menu item below fetches it later.
 Name: "ffmpeg"; Description: "Download ffmpeg (73 MB). Without it the top speed is 1.5x for Supertonic and Kokoro voices, and 1.0x for Piper voices."; GroupDescription: "Optional download:"
 
+[InstallDelete]
+; Version 0.9.0 still had the web page, the card and the hotkeys of the old Python program.
+Type: filesandordirs; Name: "{app}\static"
+Type: files; Name: "{app}\overlay.py"
+Type: files; Name: "{app}\speak_clipboard.py"
+Type: files; Name: "{app}\clipboard_rich.py"
+Type: files; Name: "{app}\tabhook.py"
+
 [Files]
-; Everything build.ps1 assembled. The payload already excludes tests, ui_qt,
+; Everything build.ps1 assembled. The payload already excludes tests,
 ; scripts and the user's live state files.
 Source: "..\build\payload\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 

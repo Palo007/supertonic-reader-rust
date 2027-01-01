@@ -18,7 +18,6 @@ Log-text contract precedent: app.py:1749-1775 (never log secrets/text).
 
 from __future__ import annotations
 
-from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -31,10 +30,6 @@ from app import (  # noqa: F401
     prune_history,
     read_history,
 )
-
-ROOT = Path(__file__).resolve().parent.parent
-HTML = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
-
 
 @pytest.fixture
 def client():
@@ -270,53 +265,8 @@ def test_prune_older_than_zero_day_wipes_all(client):
 
 # ── (i) hotkey-post seam ─────────────────────────────────────────────
 
-def test_hotkey_post_seam_ordering_timeout_swallow(monkeypatch):
-    import inspect
-
-    import speak_clipboard as sc
-
-    assert hasattr(sc, "api_history_post")
-    src = inspect.getsource(sc.api_history_post)
-    assert "timeout" in src
-    assert "2" in src  # timeout<=2
-    # caller posts AFTER reader.start and swallows exceptions
-    hsrc = inspect.getsource(sc.handle_summarize)
-    assert "reader.start" in hsrc
-    assert "api_history_post" in hsrc
-    assert hsrc.index("reader.start") < hsrc.index("api_history_post")
-    assert "except" in hsrc
-
-
-def test_hotkey_summarize_posts_exactly_one_entry_no_inner_speak(monkeypatch):
-    import inspect
-
-    import speak_clipboard as sc
-
-    hsrc = inspect.getsource(sc.handle_summarize)
-    assert hsrc.count("api_history_post") == 1
-    assert "handle_speak" not in hsrc
-
 
 # ── (j) XSS inert ────────────────────────────────────────────────────
 
-def test_xss_payload_inert_in_render_path(client):
-    payload = "<script>alert(1)</script><img src=x onerror=alert(2)>hi"
-    created = _post(client, text=payload).json()
-    listed = client.get("/api/history").json()["items"][0]
-    blob = listed.get("text", "")
-    # raw API keeps text; inertness enforced at render (escape helper path)
-    assert payload in created.get("text", "") or "&lt;script&gt;" in blob
-    assert "escapeHTML" in HTML or "escapeHtml" in HTML or "textContent" in HTML
-
 
 # ── (k) HTML wiring strings ──────────────────────────────────────────
-
-def test_history_fifth_tab_wiring_present():
-    assert "tabHistory" in HTML
-    assert "paneHistory" in HTML
-
-
-def test_history_row_and_flag_wiring_present():
-    assert ".hist-key" in HTML or "hist-key" in HTML
-    assert ".hist-web" in HTML or "hist-web" in HTML
-    assert "skipHistory" in HTML

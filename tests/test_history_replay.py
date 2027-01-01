@@ -18,16 +18,11 @@ tmp_path, as tests/test_history_split_store.py requires.
 from __future__ import annotations
 
 import json
-from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
 import app as app_module
-
-ROOT = Path(__file__).resolve().parent.parent
-HTML = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
-
 
 @pytest.fixture
 def store(tmp_path, monkeypatch):
@@ -175,40 +170,3 @@ def test_a_replay_counts_towards_the_listening_figures(client):
 
 
 # --------------------------------------------------------------- the page
-
-
-def test_the_page_logs_a_replay_instead_of_a_second_copy():
-    start = HTML.index("function postReplayHistory(it, field) {")
-    block = HTML[start:start + 700]
-    assert 'action: "replay"' in block
-    assert "replay_of: it.replay_of || it.id" in block   # never a chain
-
-
-def test_the_replay_lane_still_refuses_to_write_the_text_again():
-    start = HTML.index("async function histPlay(it, field, what) {")
-    block = HTML[start:start + 1200]
-    assert "postReplayHistory(it, field);" in block
-    assert "history: false" in block
-    assert block.index("postReplayHistory") < block.index("speakText(")
-
-
-def test_the_card_names_a_replay_and_says_what_it_points_at():
-    assert 'replay: "Replay"' in HTML
-    assert "the text belongs to the entry from" in HTML
-    assert 'note.className = "hist-note"' in HTML
-
-
-def test_the_now_reading_strip_uses_the_one_clock():
-    """The complaint that started this: a raw ISO stamp in the Quick tab
-    beside friendly stamps on every card."""
-    start = HTML.index("function setPlaySource(info) {")
-    block = HTML[start:start + 1200]
-    assert "histWhen(info.ts)" in block
-    assert "replaceChildren" in block and "innerHTML" not in block
-    assert 'label: "Playing from History' not in HTML     # the old raw stamp
-
-
-def test_the_prune_control_is_a_menu_of_real_choices():
-    assert "Delete entries older than" in HTML
-    assert '<select id="histDays">' in HTML
-    assert '<input type="number" id="histDays"' not in HTML

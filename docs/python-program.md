@@ -6,7 +6,9 @@ pronunciation, Slovak, history, long text, the API and the cache.
 
 What is different with the Rust window: there is no `run.bat`, no Neutralino
 window and no separate hotkey reader. The window itself has the tray icon, the
-hotkeys and the reading card. See [README.md](../README.md).
+hotkeys and the reading card. `run.bat`, `static/`, `overlay.py` and
+`speak_clipboard.py` belong to the first Supertonic and are not in this project.
+See [README.md](../README.md).
 
 ---
 

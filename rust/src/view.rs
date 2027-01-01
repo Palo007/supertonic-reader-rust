@@ -1,4 +1,4 @@
-//! How the window looks. Colours are the ones of static/index.html.
+//! How the window looks. Colours are the ones of the old web page.
 use crate::{doc::{self, Active, Tool}, md::Kind, parts::*, player::folder, tabs::Tab, win::{Win, lang_name}};
 use gpui::{prelude::*, *};
 use std::time::{Duration, Instant};

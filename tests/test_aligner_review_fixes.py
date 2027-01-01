@@ -161,67 +161,7 @@ def test_good_rows_are_served_unchanged(supertonic_go):
 # segment that second play never happens.
 # --------------------------------------------------------------------------
 
-import shutil
 import subprocess
-
-PAGE = Path(__file__).resolve().parent.parent / "static" / "index.html"
-PAGE_SRC = PAGE.read_text(encoding="utf-8")
-
-
-def _slice(start: str, end: str) -> str:
-    i = PAGE_SRC.index(start)
-    return PAGE_SRC[i:PAGE_SRC.index(end, i)]
-
-
-@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
-def test_segment_zero_is_requested_on_replay(tmp_path):
-    """Play segment 0 twice in accurate mode; index 0 must be asked for.
-
-    FAILS before the fix (the recorder only ever sees 1).
-    """
-    block = _slice("function pipeOnSegStart(i) {", "function pipeNotePlay(i, el) {")
-    harness = tmp_path / "seg0_timings_harness.js"
-    harness.write_text(
-        """
-const ASKED = [];
-const P = { segs: ["a", "b", "c"], timings: [], blobs: [1, 1, 1],
-            failed: [], idx: 0, run: 1, pipeGen: 1, pipeLog: [] };
-function pipeEnsureWindow() {}
-function pipeEstimateTimings() {}
-function pipeFetchTimings(k) { ASKED.push(k); }
-function isAccurateTiming() { return true; }
-function clearTimeout() {}
-function setTimeout() {}
-"""
-        + block
-        + """
-pipeOnSegStart(0);   // first play
-pipeOnSegStart(0);   // replay
-console.log(JSON.stringify({ asked: ASKED }));
-""",
-        encoding="utf-8",
-    )
-    proc = subprocess.run([shutil.which("node"), str(harness)],
-                          capture_output=True, text=True, timeout=30)
-    assert proc.returncode == 0, proc.stderr
-    asked = json.loads(proc.stdout.strip().splitlines()[-1])["asked"]
-    assert 0 in asked, (
-        "segment 0 was never requested — it can never gain words (D4): %r"
-        % (asked,))
-    assert 1 in asked, "the N+1 prefetch must not be lost: %r" % (asked,)
-
-
-def test_blob_ready_also_asks_for_the_playing_segment():
-    """The second call site must cover P.idx as well as P.idx + 1."""
-    line = [ln for ln in PAGE_SRC.splitlines()
-            if "pipeFetchTimings(i)" in ln and "P.idx" in ln]
-    assert line, "the onBlobReady pipeFetchTimings call site moved"
-    # `i === P.idx + 1` alone contains the substring "i === P.idx", so a
-    # substring check here would pass on the UNFIXED line. Require the
-    # alternation explicitly.
-    import re as _re
-    assert _re.search(r"i === P\.idx\s*\|\|", line[0]), line[0]
-    assert "P.idx + 1" in line[0], line[0]
 
 
 # --------------------------------------------------------------------------
@@ -271,39 +211,6 @@ def test_junk_consent_value_reads_as_never_asked(settings_client):
                              json={"aligner_consent_launch": "maybe"})
     assert r.status_code == 200, r.text
     assert r.json()["aligner_consent_launch"] == ""
-
-
-def test_page_consent_store_is_not_localstorage():
-    """The deps store must be the server-backed one, not window.localStorage."""
-    i = PAGE_SRC.index("function alignerPageDeps() {")
-    deps = PAGE_SRC[i:PAGE_SRC.index("\n}\n", i)]
-    assert "alignerConsentStore()" in deps, deps
-    # the USE, not the word — the comment above the line explains why the
-    # browser store was wrong here, and must be allowed to say "localStorage".
-    assert "window.localStorage" not in deps, deps
-
-
-def test_page_shows_a_hint_and_a_way_to_reoffer():
-    """M4's visible half: say why, and offer a way back."""
-    assert 'id="alignerHint"' in PAGE_SRC
-    assert 'id="alignerHintBtn"' in PAGE_SRC
-    assert "model not installed — reading with estimated timings" in PAGE_SRC
-    assert "function reofferAlignerDownload(" in PAGE_SRC
-    assert "function refreshAlignerHint(" in PAGE_SRC
-    # The un-latch clears BOTH stored answers before asking again.
-    i = PAGE_SRC.index("async function reofferAlignerDownload(")
-    body = PAGE_SRC[i:PAGE_SRC.index("\n}\n", i)]
-    assert "alignerConsentToggle" in body and "alignerConsentLaunch" in body
-    # ...and it still goes through the consent function, so a Yes is required.
-    assert "onAccurateToggleOn(" in body, body
-
-
-def test_hint_refresh_never_starts_a_download():
-    """L3 unchanged: the hint reads /api/models, it never fetches the model."""
-    i = PAGE_SRC.index("async function refreshAlignerHint(")
-    body = PAGE_SRC[i:PAGE_SRC.index("\n}\n", i)]
-    assert "/api/models/download" not in body, body
-    assert "queueAlignerDownload" not in body, body
 
 
 # --------------------------------------------------------------------------
@@ -540,28 +447,11 @@ def test_align_degrades_with_a_named_script_not_silence(capsys, monkeypatch):
     assert "Greek" in capsys.readouterr().out
 
 
-def test_the_page_says_so_too():
-    """The UI degrade: no download can fix a script, so none is offered."""
-    assert "ALIGNER_NON_LATIN_LANGS" in PAGE_SRC
-    assert "Latin-script languages only" in PAGE_SRC
-    i = PAGE_SRC.index("async function refreshAlignerHint(")
-    body = PAGE_SRC[i:PAGE_SRC.index("\n}\n", i)]
-    assert "alignerScriptSupported(" in body, body
-    # the script branch hides the Download button - offering it would lie
-    j = body.index("script-unsupported")
-    assert "alignerHintBtn\").hidden = true" in body[:j], body[:j][-400:]
-
-
 # --------------------------------------------------------------------------
 # The remaining minors (todo 14)
 # --------------------------------------------------------------------------
 
 # ---- m4: one unalignable token must not cost the segment its rows ----------
-
-def _fake_align_env(monkeypatch, n_frames=100):
-    """A logits array that makes _viterbi tile the clip over the given ids."""
-    monkeypatch.setattr(aligner, "_wait_for_cpu_lane", lambda role: None)
-
 
 def test_one_digit_token_keeps_the_other_rows(monkeypatch, capsys):
     """`1.2.3` folds empty; `ahoj` and `svet` must still get real spans."""

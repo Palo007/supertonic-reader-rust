@@ -11,7 +11,6 @@ from fastapi.testclient import TestClient
 
 import app as app_module
 import engines
-import speak_clipboard as sc
 from engines.libra import LibraEngine
 
 TEXT = ("The committee met on the second floor of the old town hall after three weeks of delays. "
@@ -83,38 +82,6 @@ def test_highlight_text_never_shows_sound_tags(client, monkeypatch):
 
 
 # --- (B) hotkey lane ----------------------------------------------------------
-
-def _capture(monkeypatch):
-    seen = {}
-    monkeypatch.setattr(sc, "_call", lambda server, path, payload=None, timeout=60: (
-        seen.update(path=path, payload=payload) or
-        json.dumps({"segments": ["Hi."], "pauses": [1.0]}).encode()))
-    return seen
-
-
-LIVE = {"lang": "en", "voice": "libra:nina", "total_steps": 8, "speed": 1.0}
-
-
-def test_hotkey_speak_sends_saved_style_and_pace(monkeypatch):
-    seen = _capture(monkeypatch)
-    sc.api_speak("http://x", "Hi.", {**LIVE, "expressive_style": "warm", "expressive_pace": "slow"})
-    assert seen["payload"]["style"] == "warm" and seen["payload"]["pace"] == "slow"
-
-
-def test_hotkey_speak_without_style_is_unchanged(monkeypatch):
-    seen = _capture(monkeypatch)
-    sc.api_speak("http://x", "Hi.", {**LIVE, "expressive_style": "", "expressive_pace": "slow"})
-    assert "style" not in seen["payload"] and "pace" not in seen["payload"]
-
-
-def test_hotkey_segments_carry_the_voice_only_when_known(monkeypatch):
-    seen = _capture(monkeypatch)
-    sc.api_segments("http://x", "Hi.", "en", voice="libra:nina")
-    assert seen["payload"]["voice"] == "libra:nina"
-    sc.api_segments("http://x", "Hi.", "en", voice="auto")
-    assert "voice" not in seen["payload"]
-    sc.api_segments("http://x", "Hi.", "en")
-    assert "voice" not in seen["payload"]
 
 
 # --- (B) /v1/audio/speech ------------------------------------------------------

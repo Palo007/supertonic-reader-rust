@@ -1,4 +1,4 @@
-//! Parts that all tabs use: colours, buttons, lists, sliders, text boxes, questions. Colours are the ones of static/index.html.
+//! Parts that all tabs use: colours, buttons, lists, sliders, text boxes, questions. Colours are the ones of the old web page.
 use crate::{input::{Input, Typed}, win::{Id, Win}};
 use gpui::{prelude::*, *};
 use serde_json::{Map, Value, json};

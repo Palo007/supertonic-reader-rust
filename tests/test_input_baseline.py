@@ -32,11 +32,8 @@ from fastapi.testclient import TestClient
 
 import app as app_module
 
-ROOT = Path(__file__).resolve().parent.parent
-PAGE = ROOT / "static" / "index.html"
 GOLDEN = Path(__file__).resolve().parent / "fixtures" / "input_baseline.json"
 
-HTML = PAGE.read_text(encoding="utf-8")
 
 # Pinned fixture: must keep bold, heading, list, link AND code samples.
 FIXTURE = (
@@ -66,20 +63,6 @@ def isolated_settings(tmp_path, monkeypatch):
 @pytest.fixture
 def client():
     return TestClient(app_module.app)
-
-
-def _speakall_body() -> str:
-    """The speakAll function source (submit path); clamp must NOT live here."""
-    start = HTML.index("async function speakAll(")
-    end = HTML.index("async function apiErr(")
-    return HTML[start:end]
-
-
-def _summarize_body() -> str:
-    """The summarize path source (askCutInstead + summarizeAndSpeak)."""
-    start = HTML.index("function askCutInstead(")
-    end = HTML.index("/* ---------------- history (T6)")
-    return HTML[start:end]
 
 
 # Locked additive keys (todo-5 C5 contract, same pattern as
@@ -131,57 +114,8 @@ def test_golden_covers_bold_heading_list_link_code(isolated_settings, client):
 
 # ── textarea#text submit wiring ───────────────────────────────────────
 
-def test_speakall_reads_textarea_text():
-    # ALLOWLISTED PIN CHANGE (single-rich-input-reader todo 2: the plan
-    # explicitly allowlists the textarea+preview→editor swap): speakAll
-    # submits exactly what is in div#text[contenteditable], via the single
-    # converting accessor (was direct $("text").value read).
-    assert '<div id="text" role="textbox"' in HTML
-    assert '<textarea id="text"' not in HTML
-    assert 'const histText = getEditorMarkdown();' in HTML
-    # ALLOWLISTED PIN CHANGE (todo 3: converter wired into the submit edge):
-    # the accessor prefers pmSerializeEditor() (vendored prosemirror-markdown)
-    # with the DOM bridge as fallback, then pre-strips fences.
-    assert 'function getEditorMarkdown() {' in HTML
-    assert 'pmSerializeEditor()' in HTML
-    assert 'static/vendor/prosemirror-markdown-1.13.7.min.js' in HTML
-    # B1 fix: first window carries voice via segBody (same $("voice")
-    # selector the window re-POSTs use).
-    assert 'JSON.stringify(segBody)' in HTML
-    assert 'segBody.voice' in HTML
-
-
-def test_speak_button_wires_to_speakall():
-    assert '$("go").onclick = () => speakAll();' in HTML
-
-
-def test_history_captures_before_segments():
-    """The history POST logs the same pre-/api/segments value."""
-    assert "if (logHistory && histText && histText.trim()) postSpeakHistory(histText);" in HTML
-
 
 # ── 50k clamp: summarize path only ────────────────────────────────────
-
-def test_summarize_path_refuses_over_limit_by_default():
-    """Over-limit input refuses; the cut is an explicit opt-in button."""
-    body = _summarize_body()
-    assert "original.length > 50000 && !cutOk" in body
-    assert "askCutInstead(original.length);" in body
-    assert "Nothing was summarized." in body
-
-
-def test_summarize_path_opt_in_cut():
-    body = _summarize_body()
-    assert "original.slice(0, 50000)" in body
-    assert "text: postText" in body
-    assert "Summarizing the first 50000 of " in body
-    assert "summarizeAndSpeak(true)" in body
-    assert "cutOk = cutOk === true;" in body
-
-
-def test_speak_path_has_no_clamp():
-    """speakAll (:1529-1582) has no clamp and none is added here (owner 2026-09-09)."""
-    assert "50000" not in _speakall_body()
 
 
 def test_summarize_server_rejects_50001_chars(isolated_settings, client):
@@ -206,22 +140,6 @@ def test_code_only_fence_returns_no_500(isolated_settings, client):
 
 
 # ── apiErr 9-site discipline ──────────────────────────────────────────
-
-def test_apiErr_helper_defined_once():
-    assert HTML.count("async function apiErr(") == 1
-
-
-def test_every_api_failure_uses_the_helper():
-    """Ten sites now: histFull() joined them when History gained full texts.
-
-    The number is pinned so a new fetch cannot quietly go back to bare
-    "HTTP 500" text. Raise it when you add a site that uses the helper.
-    """
-    assert HTML.count("throw new Error(await apiErr(res))") == 11
-
-
-def test_broken_idiom_is_gone():
-    assert HTML.count("detail || msg") == 0
 
 
 # ── settings round-trip ───────────────────────────────────────────────

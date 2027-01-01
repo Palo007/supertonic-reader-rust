@@ -1,8 +1,7 @@
 """Supertonic-3 local TTS web app.
 
 Runs fully offline after the first model download.
-Start with:  run.bat      (or)  .venv\\Scripts\\python.exe app.py
-Then open:   http://127.0.0.1:7860
+The window (rust/) starts this server. It has no page of its own, only /api/*.
 """
 
 from __future__ import annotations
@@ -35,7 +34,6 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import (FileResponse, JSONResponse, PlainTextResponse, Response,
                                StreamingResponse)
-from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ValidationError, field_validator
 
 import aligner
@@ -49,7 +47,6 @@ import ramp
 import slovak
 import summarize_retry
 import swap
-import tabhook
 from caps import normalize_caps
 from detect_lang import detect_lang, detect_lang_detailed, detect_lang_runs, split_spans
 from normalize import normalize_text
@@ -154,7 +151,6 @@ def _push_mixes(rows=None) -> list[dict]:
 _push_mixes()
 
 HERE = Path(__file__).parent
-STATIC = HERE / "static"
 
 HOST = os.environ.get("SUPERTONIC_HOST", "127.0.0.1")
 PORT = int(os.environ.get("SUPERTONIC_PORT", "7860"))
@@ -2998,12 +2994,11 @@ class Settings(BaseModel):
     #: exactly today's behaviour.
     word_highlight: bool = Field(default=True)
     word_timing_accurate: bool = Field(default=False)
-    #: The reading card the HOTKEY lane draws (`overlay.py`). Ctrl+Alt+S has
+    #: The reading card that the window draws (`rust/src/card.rs`). Ctrl+Alt+S has
     #: no screen, so this small always-on-top window is the only place that
     #: lane can show what it is reading. The server only stores the answer -
     #: nothing here draws it, and the page never reads it for its own view.
-    #: Off means off completely: `speak_clipboard` then starts no window, no
-    #: thread, and asks MCI for no clip position. It does NOT change what
+    #: Off means no card. It does NOT change what
     #: either lane sends as `timings` - the card estimates the word cursor
     #: from the clip it is already playing, so no server rows are ever built
     #: for it, in any mode.
@@ -4481,15 +4476,9 @@ def cache_clear():
 
 
 # --------------------------------------------------------------------------
-# Is the hotkey lane alive? (see speak_clipboard.start_heartbeat)
+# Is the hotkey lane alive? (see rust/src/keys.rs)
 #
-# The hotkeys used to live in a second process, `pythonw speak_clipboard.py`,
-# which this server could not see. So a dead reader and a healthy page looked
-# exactly alike, and the only way to find out was to press a key and hear
-# nothing. They now run as a thread of this process (the "hotkeys" thread,
-# speak_clipboard.start_in_server), but the lane can still die or lose its
-# keys, and SUPERTONIC_HOTKEYS_EXTERNAL=1 brings the second process back.
-#
+# The hotkeys live in the window, which this server cannot see.
 # The reader therefore still reports in, and this holds the last report. Memory only:
 # a restarted server learns the truth again within one beat, and a fact this
 # short-lived has no business in a file - the first rule in CLAUDE.md is about
@@ -4782,120 +4771,6 @@ def get_now_playing_state():
             "match_at": _now_playing.get("match_at"),
             "paused": bool(pause) and pause.get("event") == "pause",
         }
-
-
-#: The sentences the test card shows. Long enough that a narrow card really
-#: wraps and a short row count really clips - a sample that fits every size is
-#: a sample that answers nothing.
-OVERLAY_SAMPLE = [
-    "This is the reading card.",
-    "It appears over whatever window you pressed the hotkey in, and it takes "
-    "itself away when the read ends.",
-    "The sentence being read is tinted and the spoken word is red.",
-    "Change the size until this looks right, then close the card.",
-]
-OVERLAY_TEST_SECONDS = 6.0      # long enough to look at, short enough to wait out
-_overlay_test_timer: threading.Timer | None = None
-_overlay_test_lock = threading.Lock()
-
-
-_overlay_metrics_cache: dict = {}
-_overlay_metrics_lock = threading.Lock()
-
-
-@app.get("/api/overlay/metrics")
-def overlay_metrics():
-    """How tall one row of the reading card really is, at every text size.
-
-    The page draws a preview of the card and can measure Segoe UI itself -
-    and at 13 pt the two agree exactly. Not everywhere: Tk's `linespace` is
-    ascent plus descent while the browser's `line-height: normal` follows the
-    font's own line gap, and measured on this PC they part by up to 2 px a
-    row at the larger sizes. Two pixels a row is forty on a twenty-row card,
-    and a preview forty pixels out is not the life-size sample it claims to
-    be. So the card is asked, and the browser's own measurement is only the
-    fallback.
-
-    Cached, and behind a lock: the answer cannot change while the process
-    runs - a font and a display scale are settled long before this - and the
-    settings screen repaints on every nudge of the size slider.
-
-    An empty `line` map is the honest "ask your own browser": no tkinter, no
-    display, or a card thread that did not reply. It is a 200, not an error,
-    because nothing is broken - the preview simply falls back to what it did
-    before this endpoint existed.
-    """
-    global _overlay_metrics_cache
-    with _overlay_metrics_lock:
-        if _overlay_metrics_cache:
-            return _no_store(dict(_overlay_metrics_cache))
-        try:
-            import overlay as _ov
-            raw = _ov.CARD.metrics(range(_ov.SIZE_MIN, _ov.SIZE_MAX + 1))
-        except Exception:
-            raw = {}
-        out = {
-            "line": {k: v for k, v in raw.items()
-                     if k not in ("head", "scale")},
-            "head": raw.get("head"),
-            "scale": raw.get("scale"),
-            "source": "card" if raw else "none",
-        }
-        if raw:                              # only a real answer is worth keeping
-            _overlay_metrics_cache = out
-        return _no_store(dict(out))
-
-
-class OverlayTest(BaseModel):
-    rows: int = Field(default=3, ge=1, le=20)
-    size: int = Field(default=13, ge=9, le=28)
-    width: int = Field(default=760, ge=400, le=1600)
-    rich: bool = False
-
-
-@app.post("/api/overlay/test")
-def overlay_test(req: OverlayTest):
-    """Draw the real reading card for a few seconds, at these numbers.
-
-    The page's preview is an arithmetic; this is the card. They are allowed to
-    disagree - a font substitution, a display scale, a Tk that will not start -
-    and when they do, this one is right. That is the whole reason the button
-    exists beside the preview rather than instead of it.
-
-    It is drawn by THIS process, not by the hotkey reader. The server has no
-    way to speak to that process - the heartbeat only runs the other way, and
-    it beats every ten seconds, which is not a preview loop. `overlay.CARD` is
-    a plain singleton with its own thread, so the server can own one too; the
-    two cards never meet, because a reader adjusting the size is not also
-    holding down Ctrl+Alt+S.
-
-    Every failure lands on "no card", never on a broken server: `CARD.show()`
-    swallows its own, and a Tk that will not start sets `_dead` once. So the
-    answer says what was ATTEMPTED, and the reader's eyes say whether it
-    worked - claiming success for a window nobody can see would be the one
-    dishonest answer here.
-    """
-    global _overlay_test_timer
-    try:
-        import overlay as _ov
-    except Exception as e:                      # pragma: no cover - import guard
-        raise HTTPException(500, f"The card module would not load: {e}")
-    if os.environ.get("SUPERTONIC_NO_OVERLAY"):
-        return _no_store({"shown": False,
-                          "reason": "SUPERTONIC_NO_OVERLAY is set on the server."})
-    _ov.CARD.show(OVERLAY_SAMPLE, highlight=True, speed=1.0,
-                  rows=req.rows, rich=req.rich, size=req.size, width=req.width)
-    _ov.CARD.at(1, 0.45)                        # a tinted sentence and a red word
-    with _overlay_test_lock:
-        # One timer, replaced. Pressing the button twice must not leave the
-        # first timer to hide the second card a moment after it opens.
-        if _overlay_test_timer is not None:
-            _overlay_test_timer.cancel()
-        _overlay_test_timer = threading.Timer(OVERLAY_TEST_SECONDS, _ov.CARD.hide)
-        _overlay_test_timer.daemon = True
-        _overlay_test_timer.start()
-    return _no_store({"shown": True, "seconds": OVERLAY_TEST_SECONDS,
-                      "reason": "Card asked for. Click it to close it sooner."})
 
 
 def _wav_stream_header(rate: int = SAMPLE_RATE) -> bytes:
@@ -6836,56 +6711,6 @@ def download_job(job_id: str):
     return FileResponse(job.output, media_type="audio/mpeg", filename=f"{safe}.mp3")
 
 
-@app.get("/favicon.ico")
-def favicon():
-    svg = (
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">'
-        '<rect width="32" height="32" rx="7" fill="#3b5bfd"/>'
-        '<path d="M12 11v10M8 14v4M16 8v16M20 12v8M24 15v2" '
-        'stroke="#fff" stroke-width="2.5" stroke-linecap="round"/></svg>'
-    )
-    return Response(content=svg, media_type="image/svg+xml")
-
-
-# --------------------------------------------------------------------------
-# Ctrl+Tab pulses (see tabhook.py) - one SSE stream per open page
-# --------------------------------------------------------------------------
-
-async def _tab_event_stream():
-    """Push one `tabcycle` event per swallowed Ctrl+Tab, plus keepalive pings.
-
-    The hook thread bumps tabhook.pulses; this loop only reads it, so a plain
-    int under the GIL is the whole synchronisation story. A dropped client
-    cancels the generator and the finally gives the count back, which is what
-    keeps the hook passive when no page is around.
-    """
-    tabhook.client_enter()
-    try:
-        seen = tabhook.pulses
-        yield "event: ping\ndata: hello\n\n"     # instant "you are connected"
-        last_beat = time.monotonic()
-        while True:
-            if tabhook.pulses != seen:
-                seen = tabhook.pulses
-                yield "event: tabcycle\ndata: tab\n\n"
-                last_beat = time.monotonic()
-            elif time.monotonic() - last_beat >= 15.0:
-                yield ": ping\n\n"               # keepalive, not a client event
-                last_beat = time.monotonic()
-            await asyncio.sleep(0.03)
-    finally:
-        tabhook.client_exit()
-
-
-@app.get("/api/tab-events")
-def tab_events():
-    return StreamingResponse(
-        _tab_event_stream(),
-        media_type="text/event-stream",
-        headers={"Cache-Control": "no-cache"},
-    )
-
-
 def _schedule_process_exit(delay: float = 0.25) -> None:
     """Kill this process after `delay` seconds (daemon thread).
 
@@ -6902,41 +6727,15 @@ def _schedule_process_exit(delay: float = 0.25) -> None:
 
 @app.post("/api/shutdown")
 def api_shutdown() -> JSONResponse:
-    """Tray Quit / full close: stop the Python server, not just the shell.
-
-    Neutralino's `app.exit()` only tears down the window process. Under
-    run.bat the server is a sibling, so the shell must ask us to die first;
-    the 200 is written before the exit is scheduled so the caller always
-    gets an answer while we are still alive. run.bat then reaps the
-    clipboard reader (CLIP_PID) when this process exits.
+    """Stop this server. The 200 is written before the exit is scheduled, so the
+    caller always gets an answer while we are still alive.
     """
     _schedule_process_exit()
     return JSONResponse({"ok": True, "detail": "shutting down"})
 
 
-@app.get("/")
-def index():
-    # no-cache = ask every time (a 304 when unchanged). With no header at all,
-    # WebView2 kept serving the page from before an update, restart or not.
-    return FileResponse(STATIC / "index.html", media_type="text/html",
-                        headers={"Cache-Control": "no-cache"})
-
-
-app.mount("/static", StaticFiles(directory=STATIC), name="static")
-
-
 if __name__ == "__main__":
     import uvicorn
 
-    if tabhook.start():
-        print("Ctrl+Tab tab-cycling hook active (SUPERTONIC_NO_TABHOOK=1 turns it off)")
-    # The clipboard hotkeys run as a thread of this process; see
-    # speak_clipboard.start_in_server. Imported here, not at the top, so tests
-    # and tools that import app never load the hotkey lane.
-    if os.environ.get("SUPERTONIC_HOTKEYS_EXTERNAL") != "1":
-        import speak_clipboard
-        if speak_clipboard.start_in_server():
-            print("Clipboard hotkeys run inside the server "
-                  "(SUPERTONIC_HOTKEYS_EXTERNAL=1 runs them as a separate process)")
     print(f"Open http://{HOST}:{PORT}")
     uvicorn.run(app, host=HOST, port=PORT, log_level="info")

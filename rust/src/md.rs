@@ -1,4 +1,4 @@
-//! The small Markdown of the app: `mdToEditorHTML`, `mdLite` and the editor serializer of index.html.
+//! The small Markdown of the app: `mdToEditorHTML`, `mdLite` and the editor serializer of the old web page.
 use serde_json::{Value, json};
 use std::ops::Range;
 

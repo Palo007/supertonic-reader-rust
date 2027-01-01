@@ -283,17 +283,16 @@ Pop-Location
 # inputs beside the output is shipping the sawdust with the table. `$KeepData`
 # below is the allow-list, and `tests/test_payload_trimming.py` pins it
 # against what the app really opens.
-$SkipDirs  = @("tests/", "ui_qt/", "scripts/", "tools/", "gate-samples/", "installer/", "out/",
+$SkipDirs  = @("tests/", "scripts/", "tools/", "gate-samples/", "installer/", "out/",
                ".omo/", ".cline/", ".kilo/", ".github/", "jobs/", "data/", "docs/",
                "rust/", "window/", ".claude/", "public_overlay/")
 $KeepData  = @("data/sk_hard_words.json", "data/sk_nouns_a.json", "data/sk_adj_plural.json",
                "data/sk_fixes.supertonic.json", "data/sk_fixes.supertonic.diff.json")
-$SkipFiles = @("CLAUDE.md", "CLAUDE.md.bkp", "AGENTS.md", "pytest.ini", "requirements.txt", "base.txt",
+$SkipFiles = @("CLAUDE.md", "AGENTS.md", "pytest.ini", "requirements.txt", 
                ".gitignore", ".gitattributes", "requirements-lock.txt",
                ".public-tree", ".gitleaks.toml", "CONTRIBUTING.md", "SECURITY.md",
-               "check_sk_word.py", "supertonic-respelling-webui.md",
-               # the old window and its starters
-               "run.bat", "window.bat", "read-clipboard.bat", "dev-server.bat")
+               "check_sk_word.py",
+               "dev-server.bat")
 
 $copied = 0
 foreach ($rel in $tracked) {
@@ -437,7 +436,7 @@ Push-Location $Payload
 import onnxruntime, numpy, fastapi, nltk, soundfile, os
 print('providers:', onnxruntime.get_available_providers())
 assert 'DmlExecutionProvider' in onnxruntime.get_available_providers(), 'DirectML missing'
-import app, speak_clipboard, overlay, tabhook, jobs, summarize
+import app, jobs, summarize
 if os.environ.get('SUPERTONIC_BUILD_BUNDLES_FFMPEG') == '1':
     assert os.path.basename(os.path.dirname(app._FFMPEG)) == 'bin', app._FFMPEG
     assert os.path.exists(app._FFMPEG), 'bundled ffmpeg missing'

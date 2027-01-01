@@ -14,7 +14,6 @@ import pytest
 from fastapi.testclient import TestClient
 
 import app as app_module
-import speak_clipboard as sc
 import summarize_google
 import summarize_local
 import summarize_nim
@@ -265,15 +264,6 @@ def test_log_records_chain_once_plus_lane_lines(isolated_settings, log_path, cli
 
 
 # -- hotkey ------------------------------------------------------------------
-
-def test_api_summarize_exposes_winning_algorithm(monkeypatch):
-    monkeypatch.setattr(sc, "_call", lambda *a, **k: json.dumps(
-        {"summary": " S ", "algorithm": "google", "warning": "x", "outcome": "ok", "attempts": 2}))
-    assert sc.api_summarize("http://127.0.0.1:7860", "t", "en") == "S"
-    assert sc.api_summarize.algorithm == "google"
-    monkeypatch.setattr(sc, "_call", lambda *a, **k: json.dumps({"summary": "S"}))
-    sc.api_summarize("http://127.0.0.1:7860", "t", "en")
-    assert sc.api_summarize.algorithm == ""
 
 
 def test_every_failure_note_is_kept(isolated_settings, log_path, client, calls):

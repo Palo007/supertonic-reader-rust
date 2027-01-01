@@ -1,4 +1,4 @@
-//! The list of all settings: one row for each, the same groups, names and hints as SET_GROUPS in static/index.html.
+//! The list of all settings: one row for each, the same groups, names and hints as SET_GROUPS in the old web page.
 //! The lists, sliders and check boxes of all tabs read and write their values here, by name.
 use crate::{parts::Opt, win::{Id, LANGS, Win}};
 use gpui::Context;

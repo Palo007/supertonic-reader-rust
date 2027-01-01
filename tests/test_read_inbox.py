@@ -14,7 +14,6 @@ import pytest
 from fastapi.testclient import TestClient
 
 import app as app_mod
-import speak_clipboard as sc
 
 
 def _clear():
@@ -96,52 +95,3 @@ def test_long_poll_wakes_when_an_item_arrives(client):
     t.join(timeout=5)
     assert b"Wake up." in out["resp"].body
     assert out["took"] < 2.0
-
-
-def test_lane_turns_an_item_into_a_read(monkeypatch):
-    items = [{"text": "Article words.", "html": "<h1>Article</h1><p>words.</p>", "title": "A"}]
-    started = threading.Event()
-    calls = []
-
-    class FakeReader:
-        cfg = {"server": ""}         # handle_speak skips the history post
-        live = {}
-
-        def start(self, text, html=""):
-            calls.append((text, html))
-            started.set()
-
-    def fake_inbox(server, wait=sc.INBOX_WAIT_SECONDS):
-        if items:
-            return items.pop()
-        time.sleep(0.05)
-        return None
-
-    monkeypatch.setattr(sc, "api_read_inbox", fake_inbox)
-    sc._beat_stop.clear()
-    try:
-        thread = sc.start_inbox(FakeReader(), {"server": "http://127.0.0.1:1"})
-        assert started.wait(3)
-    finally:
-        sc._beat_stop.set()
-        thread.join(timeout=3)
-        sc._beat_stop.clear()
-    assert calls == [("Article words.", "<h1>Article</h1><p>words.</p>")]
-
-
-def test_lane_survives_a_down_server(monkeypatch):
-    seen = []
-
-    def boom(server, wait=sc.INBOX_WAIT_SECONDS):
-        seen.append(1)
-        raise sc.ServerError("down")
-
-    monkeypatch.setattr(sc, "api_read_inbox", boom)
-    sc._beat_stop.clear()
-    thread = sc.start_inbox(object(), {"server": "http://127.0.0.1:1"})
-    time.sleep(0.3)
-    assert thread.is_alive()
-    sc._beat_stop.set()
-    thread.join(timeout=3)
-    sc._beat_stop.clear()
-    assert seen

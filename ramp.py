@@ -24,34 +24,17 @@ sentence was even spoken.
 
 One curve, two ways to ride it
 ------------------------------
-This module is the only place the curve is written, and the browser holds the
-only mirror of it — pinned by `tests/test_speed_ramp.py`, which runs the
-page's copy under node against a table this module generated.
+The window has the same curve in Rust.
 
 | Lane | How it rides the ramp |
 |---|---|
-| `static/index.html` | `<audio>.playbackRate`, retimed every 80 ms |
-| `speak_clipboard.Reader` | baked into the samples by `stretch.py` (WSOLA), ~12 ms |
+| the window | baked into the samples by `rust/src/stretch.rs` (WSOLA) |
 | `jobs.py` | never — a job is a file to keep, and a baked-in ramp cannot be turned off later |
 
-The page does **not** ask the server for a slower clip. It used to, and the
-speed could then only change at a sentence boundary: the first step was a jump
-you could hear, and the fix would have been chopping the text into smaller
-pieces — more requests, more cache entries, and a seam in the middle of every
-sentence. `playbackRate` moves many times a second and can change inside a
-word, so the clip stays one clip at one speed and the ramp is continuous. It
-also costs nothing after the ramp: the rate snaps to exactly 1.0 and the
-browser stops time-stretching at all.
-
-The hotkey lane has no such lever — MCI plays a file at the speed it was made
-— so it does the same thing one layer down: it fetches the clip at the plain
-target speed and `stretch.py` slows the opening down INSIDE it, moving the rate
-every ~12 ms. Both continuous lanes therefore pass `step=0`.
-
-The 0.05 default is still right for anyone who asks the SERVER for a slower
-clip — the audio cache keys on speed, so 1.7314x would miss the entry the same
-read made last time — and that is the path `speak_clipboard` falls back to when
-the stretcher cannot be imported.
+The window does **not** ask the server for a slower clip: the speed could then
+only change at a sentence boundary, a jump you can hear. The server still does it
+for anyone who sends `ramp_position`. The 0.05 default step is for that: the audio
+cache keys on speed, so 1.7314x would miss the entry the same read made last time.
 
 """
 

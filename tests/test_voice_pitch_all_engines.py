@@ -12,9 +12,6 @@ need a key, so nothing here speaks.
 from __future__ import annotations
 
 import json
-import shutil
-import subprocess
-from pathlib import Path
 
 import numpy as np
 import pytest
@@ -145,38 +142,3 @@ def test_the_router_asks_the_model_for_voice_a_and_shifts_after(monkeypatch, eng
 
 
 # -------------------------------------------------------------- the page ---
-
-PAGE = (Path(__file__).resolve().parent.parent / "static" / "index.html").read_text(encoding="utf-8")
-
-
-@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
-def test_the_page_offers_pitch_on_every_engine_and_blend_only_where_it_works(tmp_path):
-    block = PAGE[PAGE.index("/* ==mix-start== */"):PAGE.index("/* ==mix-end== */")]
-    cfg = {"engines": [
-        {"id": "supertonic", "capabilities": {"can_mix": True},
-         "voices": [{"id": "F1"}, {"id": "M2"},
-                    {"id": "M2~-3", "name": "supertonic:M2~-3",
-                     "mix": {"a": "M2", "b": "", "pct": 0, "pitch": -3}}]},
-        {"id": "kokoro", "capabilities": {"can_mix": False},
-         "voices": [{"id": "af_heart"}, {"id": "am_adam"}]},
-        {"id": "google", "capabilities": {}, "voices": [{"id": "sk-SK-A"}]},
-        {"id": "empty", "capabilities": {"can_mix": True}, "voices": []},
-    ]}
-    body = "const CFG = " + json.dumps(cfg) + ";\n" + """
-const ids = mixEngines(CFG).map(e => e.id);
-if (JSON.stringify(ids) !== JSON.stringify(["supertonic", "kokoro", "google"])) {
-  console.error("engines:", JSON.stringify(ids)); process.exit(1);
-}
-if (!mixCanBlend(CFG, "supertonic")) process.exit(2);
-if (mixCanBlend(CFG, "kokoro") || mixCanBlend(CFG, "google")) process.exit(3);
-if (mixableVoices(CFG, "kokoro").length !== 2) process.exit(4);
-const saved = mixSavedVoices(CFG).map(r => r.voice.id);
-if (JSON.stringify(saved) !== JSON.stringify(["M2~-3"])) process.exit(5);
-if (mixName("kokoro", "af_heart", "", 0, -2) !== "kokoro:af_heart~-2") process.exit(6);
-console.log("ok");
-"""
-    harness = tmp_path / "h.js"
-    harness.write_text(block + "\n" + body, encoding="utf-8")
-    proc = subprocess.run([shutil.which("node"), str(harness)],
-                          capture_output=True, text=True)
-    assert proc.returncode == 0, proc.stderr + proc.stdout

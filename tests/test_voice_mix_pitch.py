@@ -14,8 +14,6 @@ from __future__ import annotations
 import json
 import os
 import shutil
-import subprocess
-from pathlib import Path
 
 import numpy as np
 import pytest
@@ -291,39 +289,3 @@ def test_a_failed_pitch_pass_is_served_not_cached(monkeypatch):
 
 
 # -------------------------------------------------------------- the page ---
-
-PAGE = (Path(__file__).resolve().parent.parent / "static" / "index.html").read_text(encoding="utf-8")
-
-
-@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
-def test_the_page_agrees_with_parse_mix_on_pitch(tmp_path):
-    block = PAGE[PAGE.index("/* ==mix-start== */"):PAGE.index("/* ==mix-end== */")]
-    cases = []
-    for p in (0, 0.5, -0.5, 2.5, -3, 6, -6, 6.5, -7, 1.3):
-        name = f"supertonic:M2+F1@0{pitch_tail(p)}"
-        cases.append({"p": p, "want": parse_mix(name.split(":", 1)[1]) is not None,
-                      "name": name})
-    harness = tmp_path / "h.js"
-    harness.write_text(block + "\nconst C = " + json.dumps(cases) + ";\n" + """
-let bad = 0;
-for (const c of C) {
-  const ok = mixIsValid("M2", "F1", 0, c.p);
-  if (ok !== c.want) { bad++; console.error("valid", JSON.stringify(c), ok); }
-  if (ok && mixName("supertonic", "M2", "F1", 0, c.p) !== c.name) {
-    bad++; console.error("name", mixName("supertonic", "M2", "F1", 0, c.p), c.name);
-  }
-}
-const want = {
-  low: ["M2", "F1", 0, -3, "M2, 3 st lower"],
-  high: ["F1", "M2", 100, 2.5, "M2, 2.5 st higher"],
-  blend: ["F1", "M2", 40, -1, "F1 + M2 (40%), 1 st lower"],
-  plain: ["F1", "M2", 40, 0, "F1 + M2 (40%)"],
-};
-for (const [k, [a, b, pct, p, label]] of Object.entries(want)) {
-  const got = mixDefaultLabel(a, b, pct, p);
-  if (got !== label) { bad++; console.error(k, got); }
-}
-process.exit(bad ? 1 : 0);
-""", encoding="utf-8")
-    proc = subprocess.run([shutil.which("node"), str(harness)], capture_output=True, text=True)
-    assert proc.returncode == 0, proc.stderr

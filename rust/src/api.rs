@@ -129,7 +129,7 @@ fn form_body(fields: &[(&str, &str)], file: Option<(&str, &[u8])>) -> (String, V
     (mark, out)
 }
 
-/// The same rule as `apiErr` in index.html.
+/// The same rule as `apiErr` in the old web page.
 fn error_text(code: u16, body: Value) -> String {
     match &body["detail"] {
         Value::String(s) if !s.is_empty() => s.clone(),

@@ -127,8 +127,6 @@ The window finds `app.py` and `.venv` in the folder above it and starts the serv
 | `installer/` | makes the setup file |
 | `docs/` | background. [docs/python-program.md](docs/python-program.md) has the long guide with the API |
 
-`static/` is the older web window. The server still shows it at <http://127.0.0.1:7860>.
-
 ## Licence
 
 The source is Apache-2.0. The setup file as a whole is GPL-3.0, because it contains

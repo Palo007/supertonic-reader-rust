@@ -32,7 +32,6 @@ from __future__ import annotations
 
 import json
 import uuid
-from pathlib import Path
 
 import pytest
 from conftest import requires_voice
@@ -41,12 +40,7 @@ from fastapi.testclient import TestClient
 import numpy as np
 
 import app as app_module
-import engines.kokoro as kokoro_module
-import speak_clipboard
 from engines.base import Synth
-
-HERE = Path(__file__).resolve().parent.parent
-PAGE = HERE / "static" / "index.html"
 
 TEXT = "Deti sa hrali na ihrisku a smiali sa."
 VOICES = ["supertonic:F1", "piper:en_US-lessac-medium", "kokoro:af_heart"]
@@ -184,47 +178,6 @@ def test_bad_voice_400_parity_with_timings_false(client):
         assert r.status_code == 400, body
 
 
-def test_hotkey_reader_posts_timings_false(monkeypatch):
-    """speak_clipboard.Reader's /api/segments call always sends False."""
-    seen = {}
-
-    def _fake_call(server, path, payload, timeout):
-        seen["path"] = path
-        seen["payload"] = payload
-        return json.dumps({"segments": ["Ahoj svet."], "pauses": [1.0],
-                           "detected_lang": "sk", "langs": ["sk"]})
-
-    monkeypatch.setattr(speak_clipboard, "_call", _fake_call)
-    segs, pauses, langs, display = speak_clipboard.api_segments(
-        "http://127.0.0.1:7860", "Ahoj svet.", "sk")
-    assert seen["path"] == "/api/segments"
-    assert seen["payload"]["timings"] is False
-    assert segs == ["Ahoj svet."] and pauses == [1.0] and langs == ["sk"]
-    # An older server sends no `display`; the spoken text stands in for it.
-    assert display == ["Ahoj svet."]
-
-
-def test_page_posts_mode_flag_at_both_segments_sites():
-    """Grep-level pin: initial + window re-POST gate on wantsServerTimings().
-
-    That helper is `isWordHighlightOn() && isAccurateTiming()` — the highlight
-    master switch AND the mode. Either one off means the server is asked for
-    no rows, so this stays the single flag both POSTs send.
-    """
-    page = PAGE.read_text(encoding="utf-8")
-    assert "segBody.timings = " in page
-    assert "body.timings = " in page
-    for anchor in ("segBody.timings = ", "body.timings = "):
-        i = page.index(anchor)
-        window = page[max(0, i - 400):i + 120]
-        assert "wantsServerTimings()" in window, anchor
-    assert "function wantsServerTimings() {" in page
-    assert "return isWordHighlightOn() && isAccurateTiming();" in page
-    # Both POSTs still carry voice/start_seg plumbing untouched.
-    assert "body.voice = P.segVoice" in page
-    assert "segBody.voice" in page
-
-
 # --------------------------------------------------------------------------
 # C1: the Kokoro timed path is gated (D6 + D9)
 # --------------------------------------------------------------------------
@@ -258,24 +211,3 @@ def test_speak_request_timings_flag_is_additive():
     """No `timings` key at all behaves exactly like `timings: true`."""
     assert app_module.SpeakRequest(text="x").timings is True
     assert app_module.SpeakRequest(text="x", timings=False).timings is False
-
-
-def test_hotkey_api_speak_posts_timings_false(monkeypatch):
-    """speak_clipboard.api_speak always sends False — the other half of D9.
-
-    /api/segments already sent it; without this the hotkey still paid the
-    timed path through /api/speak, which was C1.
-    """
-    seen = {}
-
-    def _fake_call(server, path, payload, timeout=60):
-        seen["path"] = path
-        seen["payload"] = payload
-        return b"RIFF"
-
-    monkeypatch.setattr(speak_clipboard, "_call", _fake_call)
-    speak_clipboard.api_speak("http://127.0.0.1:7860", "Hello there.",
-                              {"lang": "en", "voice": "kokoro:af_heart",
-                               "total_steps": 8, "speed": 1.0})
-    assert seen["path"] == "/api/speak"
-    assert seen["payload"]["timings"] is False

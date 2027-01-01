@@ -58,8 +58,6 @@ fn run(h: &Home, port: u16) -> Result<Child, String> {
         None => { let mut c = Command::new("cmd"); c.arg("/c").arg(h.root.join("dev-server.bat")); c }
     };
     c.current_dir(&h.root).env("SUPERTONIC_PORT", port.to_string()).env("PYTHONIOENCODING", "utf-8:replace");
-    // The window has the hotkeys, the Ctrl+Tab and the reading card itself.
-    for k in ["SUPERTONIC_NO_CLIPBOARD", "SUPERTONIC_HOTKEYS_EXTERNAL", "SUPERTONIC_NO_TABHOOK", "SUPERTONIC_NO_OVERLAY"] { c.env(k, "1"); }
     // The installed program brings the files that find the ends of sentences.
     let nltk = h.root.join("nltk_data");
     if nltk.is_dir() { c.env("NLTK_DATA", nltk); }

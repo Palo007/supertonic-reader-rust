@@ -139,19 +139,6 @@ def preserve_user_state():
         print(warning, flush=True)      # again at the end, where it is seen
 
 
-@pytest.fixture(autouse=True)
-def private_hotkey_log(tmp_path, monkeypatch):
-    """Keep `speak_clipboard.log()` out of the real hk.log, on every test.
-
-    The user reads hk.log to troubleshoot, and test runs had filled it with
-    fake tracebacks and made-up hotkeys. `log()` reads `LOG_PATH` on every
-    call, so patching the module global is enough.
-    """
-    import speak_clipboard
-    monkeypatch.setattr(speak_clipboard, "LOG_PATH", tmp_path / "hk.log")
-    yield
-
-
 def entry(word: str, replacement: str, **kw) -> dict:
     row = {
         "id": kw.get("id", word),
@@ -241,54 +228,3 @@ def requires_voice(name: str):
         not voice_is_installed(name),
         reason=f"{name} is not installed - the Voices tab can remove its pack",
     )
-
-
-# --------------------------------------------------------------------------
-# the sentence files are the live reader's, not ours
-# --------------------------------------------------------------------------
-#
-# `speak_clipboard.TEMP_DIR` is one fixed folder under the system temp dir,
-# and the LIVE hotkey reader that `run.bat` starts writes `seg0000.wav`,
-# `seg0001.wav` ... into it while it reads. The tests write the same names.
-#
-# On 2026-09-17 that collided for real: a paused read left MCI holding
-# `seg0002.wav` open, so `_synth_loop`'s `path.write_bytes(audio)` inside
-# `test_the_loop_switches_off_baking_once_the_ramp_ends` raised
-# `PermissionError: [Errno 13] Permission denied`. Nothing was wrong with the
-# test or with the code it tests - the two processes simply shared a folder.
-#
-# This is the same shape as the live-server problem in
-# `test_pronunciation_api.py`: a run that quietly depends on what the app is
-# doing. The cure is the same - do not share the state. One folder per run,
-# session-wide, so `_synth_loop` and `_clear_temp` both stay inside it and the
-# live reader's files are neither overwritten nor deleted.
-
-
-@pytest.fixture(scope="session", autouse=True)
-def isolated_hotkey_temp(tmp_path_factory):
-    """Give the whole run its own `speak_clipboard.TEMP_DIR`.
-
-    Session scope, because the folder holds nothing a test needs to see
-    afterwards and a fresh one per test would only cost mkdirs. `_clear_temp`
-    globs the same global, so it cleans this folder and not the live one.
-    """
-    import speak_clipboard
-
-    d = tmp_path_factory.mktemp("supertonic_clipboard")
-    with pytest.MonkeyPatch.context() as mp:
-        mp.setattr(speak_clipboard, "TEMP_DIR", d)
-        assert "pytest" in str(speak_clipboard.TEMP_DIR).lower()
-        yield d
-
-
-@pytest.fixture(autouse=True)
-def _no_live_app_listener(monkeypatch):
-    """A test must not ask the REAL app on 127.0.0.1:7860 whether a page is
-    listening. With the app open and a browser page attached, the answer is
-    yes, the hotkey reader then queues word-alignment work, and tests that
-    never meant to cover it fail. A test that wants an answer patches
-    `_fetch_now_playing_state` (or `page_is_listening`) itself, after this."""
-    sc = sys.modules.get("speak_clipboard")
-    if sc is not None and hasattr(sc, "_fetch_now_playing_state"):
-        monkeypatch.setattr(sc, "_fetch_now_playing_state", lambda: None)
-

@@ -169,46 +169,6 @@ def test_speak_keeps_an_explicit_voice(isolated_settings, client, monkeypatch):
 # Ctrl+Alt+S never goes through the browser, so it does the same lookup
 # against the settings file itself.  See speak_clipboard.Reader.
 
-import speak_clipboard as sc
-
-
-def _reader(**live) -> sc.Reader:
-    cfg = dict(sc.DEFAULTS)
-    r = sc.Reader(cfg)
-    r.live.update(live)
-    return r
-
-
-def test_hotkey_pins_the_detected_language_and_its_voice():
-    r = _reader(lang="auto", voice="F1",
-                voices={"en": "supertonic:M4", "sk": "supertonic:F1"})
-    r._pin_lang_and_voice("Hello, how are you today? This is English.")
-    assert r.live["lang"] == "en"
-    assert r.live["voice"] == "supertonic:M4"
-
-
-def test_hotkey_pin_survives_a_refresh_between_sentences():
-    """`refresh()` runs per sentence; it must not undo this run's decision."""
-    r = _reader(lang="auto", voice="F1", voices={"en": "supertonic:M4"})
-    r._pin_lang_and_voice("Hello, how are you today? This is English.")
-    r.refresh()                      # no server in the tests: the call is a no-op
-    assert r.live["lang"] == "en"
-    assert r.live["voice"] == "supertonic:M4"
-
-
-def test_hotkey_honours_an_explicit_language():
-    r = _reader(lang="sk", voice="F1", voices={"en": "supertonic:M4", "sk": "supertonic:M2"})
-    r._pin_lang_and_voice("Hello, how are you today? This is English.")
-    assert r.live["lang"] == "sk"
-    assert r.live["voice"] == "supertonic:M2"
-
-
-def test_hotkey_defers_to_the_server_when_nothing_is_remembered():
-    """Only the engines know which languages a voice speaks, so the lane asks."""
-    r = _reader(lang="auto", voice="F1", voices={})
-    r._pin_lang_and_voice("Hello, how are you today? This is English.")
-    assert r.live["voice"] == "auto"
-
 
 # ------------------------------------------ a voice must speak the language ---
 # The bug this feature exists to stop: an English-only voice handed Slovak
@@ -277,93 +237,6 @@ def test_stand_in_prefers_the_default_engine(isolated_settings):
 # only knows which voices exist by asking the server - so it moves the
 # *language* half of its pin between sentences and leaves the voice "auto",
 # letting the server's own `voice_for_lang()` answer for each sentence.
-
-def test_api_segments_returns_langs(monkeypatch):
-    payload = {"segments": ["Hello.", "Ahoj."], "pauses": [1.0, 2.0],
-               "langs": ["en", "sk"], "detected_lang": "en"}
-
-    def fake_call(server, path, data=None, timeout=180):
-        return json.dumps(payload).encode("utf-8")
-
-    monkeypatch.setattr(sc, "_call", fake_call)
-    segments, pauses, langs, _ = sc.api_segments("http://x", "Hello. Ahoj.", "auto")
-    assert segments == ["Hello.", "Ahoj."]
-    assert langs == ["en", "sk"]
-
-
-def test_api_segments_falls_back_to_one_language_when_langs_is_absent():
-    """An older server sends no `langs` at all - treat every sentence as the
-    whole request's resolved language, the same single-language behaviour
-    the reader had before this feature existed."""
-    payload = {"segments": ["One.", "Two."], "pauses": [1.0, 1.0]}
-
-    def fake_call(server, path, data=None, timeout=180):
-        return json.dumps(payload).encode("utf-8")
-
-    import unittest.mock as mock
-    with mock.patch.object(sc, "_call", fake_call):
-        segments, pauses, langs, _ = sc.api_segments("http://x", "One. Two.", "sk")
-    assert langs == ["sk", "sk"]
-
-
-def _run_synth_loop(r: sc.Reader, segments: list[str], langs: list[str]) -> list[str]:
-    """Drive `_synth_loop` with a fake `api_speak` and return the language
-    sent for each sentence, in order."""
-    seen: list[str] = []
-
-    def fake_api_speak(server, segment, live, ramp_elapsed=None):
-        seen.append(live["lang"])
-        return b"RIFF...."
-
-    import speak_clipboard as sc_module
-    orig = sc_module.api_speak
-    sc_module.api_speak = fake_api_speak
-    try:
-        r._synth_loop(r.gen, segments, langs)
-    finally:
-        sc_module.api_speak = orig
-    return seen
-
-
-def test_pin_moves_per_sentence_in_full_auto_mode():
-    r = _reader(lang="auto", voice="auto", voices={})
-    r._pin_lang_and_voice("Hello, how are you today? This is English.")
-    assert r.may_switch_lang is True
-
-    seen = _run_synth_loop(r, ["Hello.", "Ahoj."], ["en", "sk"])
-    assert seen == ["en", "sk"]
-    assert r.pinned["lang"] == "sk"
-
-
-def test_pin_does_not_move_when_the_user_pinned_a_voice():
-    """A remembered per-language voice is a deliberate past pick; keep it for
-    the whole run rather than swap languages under it."""
-    r = _reader(lang="auto", voice="F1", voices={"en": "supertonic:M4"})
-    r._pin_lang_and_voice("Hello, how are you today? This is English.")
-    assert r.may_switch_lang is False
-
-    seen = _run_synth_loop(r, ["Hello.", "Ahoj."], ["en", "sk"])
-    assert seen == ["en", "en"]
-    assert r.pinned["lang"] == "en"
-
-
-def test_pin_does_not_move_when_auto_voice_switch_is_off():
-    r = _reader(lang="auto", voice="auto", voices={}, auto_voice_switch=False)
-    r._pin_lang_and_voice("Hello, how are you today? This is English.")
-    assert r.may_switch_lang is False
-
-    seen = _run_synth_loop(r, ["Hello.", "Ahoj."], ["en", "sk"])
-    assert seen == ["en", "en"]
-    assert r.pinned["lang"] == "en"
-
-
-def test_pin_does_not_move_when_the_language_is_explicit():
-    r = _reader(lang="sk", voice="auto", voices={})
-    r._pin_lang_and_voice("Hello, how are you today? This is English.")
-    assert r.may_switch_lang is False
-
-    seen = _run_synth_loop(r, ["Hello.", "Ahoj."], ["en", "sk"])
-    assert seen == ["sk", "sk"]
 
 
 # ------------------------------------ item 18: the pack is gone, not the pick ---
@@ -474,25 +347,3 @@ def test_a_job_with_a_gone_pack_answers_409(isolated_settings, client,
                                        "voice": "kokoro:zz_removed"})
     assert r.status_code == 409, r.text
     assert r.json()["detail"]["pack"] == "kokoro"
-
-
-def test_the_hotkey_lane_turns_a_409_into_an_install_this_message():
-    """The Ctrl+Alt+S reader says which pack, not "HTTP 409"."""
-    import speak_clipboard
-
-    body = json.dumps({"detail": {"error": "kokoro:zz_removed is not installed",
-                                  "voice": "kokoro:zz_removed", "pack": "kokoro",
-                                  "pack_label": "Kokoro",
-                                  "bytes": 337_000_000}})
-    exc = speak_clipboard._pack_missing(body)
-    assert isinstance(exc, speak_clipboard.PackMissing)
-    assert isinstance(exc, speak_clipboard.ServerError)
-    assert exc.pack == "kokoro"
-    assert "Kokoro" in str(exc) and "337 MB" in str(exc)
-
-
-def test_the_hotkey_lane_leaves_an_ordinary_409_alone():
-    import speak_clipboard
-
-    assert speak_clipboard._pack_missing('{"detail": "a download is running"}') is None
-    assert speak_clipboard._pack_missing("not json at all") is None
