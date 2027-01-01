@@ -177,11 +177,11 @@ Step "Bundling ffmpeg (LGPL build - no GPL components)"
 # the library, which separate DLLs give for free and a static link does not.
 # The app only ever runs it as a child process, so nothing here links to it.
 $FfmpegZip = Join-Path $Cache "ffmpeg-lgpl.zip"
-$FfmpegUrl = "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-09-18-13-22/ffmpeg-n9.0.1-84-g946fcce07b-win64-lgpl-shared-9.0.zip"
+$FfmpegUrl = "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-10-31-12-59/ffmpeg-n9.0.2-39-g7adfbe40dc-win64-lgpl-shared-9.0.zip"
 # The known-good build, for the record. The tag is immutable, but BtbN can
 # still replace the asset under it, so a hash mismatch here is only a
 # WARNING - the licence and feature asserts below are the hard failures.
-$FfmpegSha = "A2A50423B631CB51E91C2668C16A4807197C50D1F5FC56DD4516CA188A0D731F"
+$FfmpegSha = "E907B01FA4783913151237E37DF2A10FA97D99A1598A021BF59D4AE62FFED4C0"
 
 if ($Refresh -and (Test-Path $FfmpegZip)) { Remove-Item $FfmpegZip -Force }
 if (-not (Test-Path $FfmpegZip)) {

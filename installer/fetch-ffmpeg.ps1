@@ -53,11 +53,13 @@ param(
 
 $ErrorActionPreference = "Stop"
 
+# Take the LAST build of a month: BtbN keeps those for two years and deletes
+# the daily ones after 14 days (the first pin gave 404 for that reason).
 # Pinned to an immutable autobuild tag. To move it: pick a newer `autobuild-*`
 # release from github.com/BtbN/FFmpeg-Builds, take the `win64-lgpl-shared`
 # asset, and update all three lines.
-$URL = "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-09-18-13-22/ffmpeg-n9.0.1-84-g946fcce07b-win64-lgpl-shared-9.0.zip"
-$SHA = "A2A50423B631CB51E91C2668C16A4807197C50D1F5FC56DD4516CA188A0D731F"
+$URL = "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-10-31-12-59/ffmpeg-n9.0.2-39-g7adfbe40dc-win64-lgpl-shared-9.0.zip"
+$SHA = "E907B01FA4783913151237E37DF2A10FA97D99A1598A021BF59D4AE62FFED4C0"
 $MB  = 73
 
 $App = Split-Path -Parent $PSScriptRoot

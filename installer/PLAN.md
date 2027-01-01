@@ -75,7 +75,7 @@ task you can decline**, and three rules make that safe:
   the same mistake the aligner re-offer button exists to prevent.
 - **the URL is pinned to an immutable tag, not to `latest`.** BtbN rebuilds the
   `latest` assets daily, so a `latest` URL plus a sha256 is a check that fails
-  every day. `autobuild-2026-09-18-13-22` never changes, so the sha256 is real.
+  every day. `autobuild-2026-10-31-12-59` never changes, so the sha256 is real.
   Pass `-BundleFfmpeg` to put all 147 MB back inside the installer.
 
 A third was nearly missed: the **embeddable Python has no `tkinter`**, and

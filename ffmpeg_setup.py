@@ -52,15 +52,17 @@ from typing import Callable
 
 import downloads
 
+# Take the LAST build of a month: BtbN keeps those for two years and deletes
+# the daily ones after 14 days (the first pin gave 404 for that reason).
 # Pinned to an immutable autobuild tag. To move it: pick a newer `autobuild-*`
 # release from github.com/BtbN/FFmpeg-Builds, take the `win64-lgpl-shared`
 # asset, and update all four lines here AND the three in
 # installer/fetch-ffmpeg.ps1 - a test compares them.
 URL = ("https://github.com/BtbN/FFmpeg-Builds/releases/download/"
-       "autobuild-2026-09-18-13-22/"
-       "ffmpeg-n9.0.1-84-g946fcce07b-win64-lgpl-shared-9.0.zip")
-SHA256 = "a2a50423b631cb51e91c2668c16a4807197c50d1f5fc56dd4516ca188a0d731f"
-ZIP_BYTES = 76394708
+       "autobuild-2026-10-31-12-59/"
+       "ffmpeg-n9.0.2-39-g7adfbe40dc-win64-lgpl-shared-9.0.zip")
+SHA256 = "e907b01fa4783913151237e37df2a10fa97d99a1598a021bf59d4ae62ffed4c0"
+ZIP_BYTES = 76576818
 #: What the unpacked bin/ folder needs, measured. Checked before unpacking,
 #: because a download that succeeds and then fills the disk is a worse outcome
 #: than one that never started.

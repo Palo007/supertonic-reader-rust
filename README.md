@@ -10,7 +10,7 @@ This is the second Supertonic. The window is a native Windows program now, writt
 Rust ([GPUI](https://crates.io/crates/gpui)). The speech work is still done by a small
 Python server that the window starts and stops for you.
 
-![version 0.9.0](https://img.shields.io/badge/version-0.9.0-blue) Windows 10 and 11, 64 bit.
+![version 0.9.1](https://img.shields.io/badge/version-0.9.1-blue) Windows 10 and 11, 64 bit.
 
 ## What it does
 
@@ -30,7 +30,7 @@ Python server that the window starts and stops for you.
 
 ## Install
 
-1. Download `SupertonicRustSetup-0.9.0.exe` from the [Releases](../../releases) page.
+1. Download `SupertonicRustSetup-0.9.1.exe` from the [Releases](../../releases) page.
 2. Start it. It needs no administrator.
    Windows can show "Windows protected your PC", because the file has no paid signature.
    Click **More info**, then **Run anyway**. You can compare the sha256 on the release page first.

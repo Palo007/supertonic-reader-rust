@@ -71,6 +71,7 @@ Name: "ffmpeg"; Description: "Download ffmpeg (73 MB). Without it the top speed 
 [InstallDelete]
 ; Version 0.9.0 still had the web page, the card and the hotkeys of the old Python program.
 Type: filesandordirs; Name: "{app}\static"
+Type: files; Name: "{app}\stretch.py"
 Type: files; Name: "{app}\overlay.py"
 Type: files; Name: "{app}\speak_clipboard.py"
 Type: files; Name: "{app}\clipboard_rich.py"
