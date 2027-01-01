@@ -1,0 +1,46 @@
+[package]
+name = "supertonic-window"
+version = "0.9.0"
+edition = "2024"
+publish = false
+description = "The Supertonic window in Rust and GPUI. The Python server does all text and speech work."
+
+[workspace]
+
+[dependencies]
+gpui = "=0.3.0"
+gpui_platform = { version = "=0.3.0", features = ["font-kit", "runtime_shaders"] }
+gpdoc = "=0.4.0"
+gpdoc-plugin = "0.4"
+gpdoc-plugin-paragraph = "0.3"
+gpdoc-plugin-bold = "0.4"
+gpdoc-plugin-italic = "0.3"
+gpdoc-plugin-strike = "0.3"
+gpdoc-plugin-link = "0.4"
+gpdoc-plugin-heading = "0.4"
+gpdoc-plugin-bullet-list = "0.3"
+gpdoc-plugin-ordered-list = "0.3"
+gpdoc-plugin-list-item = "0.4"
+gpdoc-plugin-list-keymap = "0.3"
+gpdoc-plugin-hard-break = "0.3"
+gpdoc-plugin-blockquote = "0.4"
+gpdoc-plugin-code-block = "0.4"
+gpdoc-plugin-horizontal-rule = "0.4"
+gpdoc-plugin-inline-code = "0.3"
+async-channel = "2"
+html5ever = "0.27"
+markup5ever_rcdom = "0.3"
+serde_json = "1"
+ureq = { version = "3", default-features = false, features = ["json"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Media_Audio", "Win32_Media_Multimedia", "Win32_System_DataExchange", "Win32_System_JobObjects", "Win32_System_LibraryLoader", "Win32_System_Memory", "Win32_Security", "Win32_System_Ole", "Win32_System_ProcessStatus", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_System_Time", "Win32_Globalization", "Win32_UI_Accessibility", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_Storage_Xps"] }
+
+[profile.release]
+opt-level = 3
+debug = false
+incremental = true
+
+# The program in the installer (installer/build.ps1).
+[profile.dist]
+inherits = "release"
+incremental = false
+strip = true

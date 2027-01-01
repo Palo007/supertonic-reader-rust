@@ -1,0 +1,3 @@
+# GPUI compiles its shaders with fxc.exe from the Windows SDK. This PC has no SDK: setup.py makes them instead.
+[env]
+GPUI_SHADERS_DIR = { value = "shaders", relative = true }
